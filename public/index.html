@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1d26">
+<title>Rheinwelle · Schiffswellen-Vorhersage</title>
+<meta name="description" content="Wann kommt das nächste Schiff mit einer guten Welle? Schiffswellen-Vorhersage zum Foilen am Rhein in Köln.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root {
+    --bg: #0b1d26;
+    --bg-2: #10282f;
+    --card: #132f38;
+    --line: #22444d;
+    --text: #e9f1ef;
+    --muted: #8fb0ad;
+    --sand: #f2c46d;
+    --sand-2: #f7dca3;
+    --foam: #7fd8c9;
+    --warn: #ef8a6b;
+    --lvl0: #4b6a70;
+    --lvl1: #6fa3a4;
+    --lvl2: #7fd8c9;
+    --lvl3: #f2c46d;
+    --lvl4: #ff9b5e;
+    --radius: 18px;
+    --mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.4;
+    padding: env(safe-area-inset-top) 0 40px;
+    background:
+      radial-gradient(1200px 500px at 80% -200px, rgba(127,216,201,.12), transparent 60%),
+      radial-gradient(900px 400px at -10% 10%, rgba(242,196,109,.07), transparent 60%),
+      var(--bg);
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 0 10px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand svg { flex: none; }
+  .brand h1 { font-size: 1.15rem; margin: 0; letter-spacing: .01em; }
+  .brand p { margin: 0; color: var(--muted); font-size: .82rem; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line); font-size: .78rem; color: var(--muted); white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lvl0); }
+  .dot.live { background: var(--foam); box-shadow: 0 0 0 4px rgba(127,216,201,.15); animation: pulse 2s infinite; }
+  .dot.demo { background: var(--sand); }
+  .dot.err { background: var(--warn); }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(127,216,201,0); } }
+
+  .banner { margin: 6px 0 14px; padding: 10px 14px; border-radius: 12px; background: rgba(242,196,109,.1); border: 1px solid rgba(242,196,109,.35); color: var(--sand-2); font-size: .86rem; }
+  .banner.err { background: rgba(239,138,107,.1); border-color: rgba(239,138,107,.4); color: #ffc8b6; }
+
+  .hero { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .hero { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; position: relative; overflow: hidden; }
+  .eyebrow { text-transform: uppercase; letter-spacing: .12em; font-size: .7rem; color: var(--muted); margin: 0 0 8px; }
+
+  .next { padding: 22px 22px 18px; }
+  .next .count { font-size: clamp(2.6rem, 9vw, 4.2rem); font-weight: 750; line-height: 1; letter-spacing: -.02em; }
+  .next .count small { font-size: .38em; font-weight: 600; color: var(--muted); margin-left: 6px; letter-spacing: 0; }
+  .next .at { color: var(--muted); margin-top: 6px; font-size: .95rem; }
+  .next .ship { margin-top: 16px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .next .ship b { font-size: 1.25rem; }
+  .dir { display: inline-flex; align-items: center; gap: 5px; font-size: .82rem; color: var(--muted); }
+  .dir i { font-style: normal; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--bg-2); border: 1px solid var(--line); color: var(--text); }
+  .wavebig { display: flex; align-items: flex-end; gap: 14px; margin-top: 18px; }
+  .wavebig .h { font-size: clamp(1.7rem, 7vw, 2.2rem); font-weight: 700; color: var(--sand); line-height: 1; white-space: nowrap; }
+  .wavebig .meta { color: var(--muted); font-size: .85rem; }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: .74rem; font-weight: 650; color: #0b1d26; }
+  .lvl0 { background: var(--lvl0); color: var(--text); } .lvl1 { background: var(--lvl1); } .lvl2 { background: var(--lvl2); }
+  .lvl3 { background: var(--lvl3); } .lvl4 { background: var(--lvl4); }
+  .wave-art { position: absolute; right: -20px; bottom: -6px; opacity: .14; pointer-events: none; }
+
+  .best .rowline { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: .9rem; }
+  .best .rowline:last-child { border-bottom: 0; }
+  .best .rowline span:first-child { color: var(--muted); }
+  .best .h { font-size: 1.7rem; font-weight: 700; color: var(--sand); }
+
+  section { margin-top: 18px; }
+  h2 { font-size: .98rem; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  h2 span { color: var(--muted); font-weight: 400; font-size: .8rem; }
+
+  /* Zeitstrahl */
+  .timeline { position: relative; height: 92px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .timeline .tick { position: absolute; bottom: 0; top: 0; border-left: 1px solid rgba(143,176,173,.13); font-size: .68rem; color: var(--muted); padding: 4px 0 0 4px; }
+  .timeline .bar { position: absolute; bottom: 18px; width: 10px; margin-left: -5px; border-radius: 6px 6px 2px 2px; cursor: pointer; transition: transform .15s; }
+  .timeline .bar:hover { transform: scaleX(1.4); }
+  .timeline .now { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--foam); }
+  .timeline .axis { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; border-top: 1px solid var(--line); }
+
+  /* Liste */
+  .list { display: grid; gap: 8px; }
+  .item { display: grid; grid-template-columns: 74px 1fr auto; gap: 12px; align-items: center; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+  .item:hover { border-color: #2f5a64; }
+  .item .t { font-weight: 700; font-size: 1.05rem; }
+  .item .t small { display: block; color: var(--muted); font-weight: 500; font-size: .74rem; }
+  .item .name { font-weight: 650; }
+  .item .sub { color: var(--muted); font-size: .8rem; }
+  .item .w { text-align: right; }
+  .item .w b { font-size: 1.15rem; color: var(--sand); }
+  .meter { height: 5px; width: 90px; background: var(--bg-2); border-radius: 4px; overflow: hidden; margin: 5px 0 4px auto; }
+  .meter i { display: block; height: 100%; }
+  .details { grid-column: 1 / -1; display: none; border-top: 1px dashed var(--line); padding-top: 10px; margin-top: 2px; font-size: .82rem; color: var(--muted); }
+  .details dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; margin: 0; }
+  .details dt { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; }
+  .details dd { margin: 0; color: var(--text); }
+  .item.open .details { display: block; }
+  .empty { padding: 26px; text-align: center; color: var(--muted); background: var(--card); border: 1px dashed var(--line); border-radius: 14px; }
+
+  .grid2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  #map { height: 380px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--bg-2); }
+  .leaflet-container { font-family: inherit; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; }
+  .stat .k { font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .stat .v { font-size: 1.25rem; font-weight: 700; margin-top: 2px; }
+  .stat .v small { font-size: .7rem; color: var(--muted); font-weight: 500; }
+
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  button { font: inherit; font-size: .82rem; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); cursor: pointer; }
+  button.on { border-color: var(--foam); color: var(--foam); }
+  select { font: inherit; font-size: .82rem; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); }
+
+  details.howto { margin-top: 18px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; color: var(--muted); font-size: .86rem; }
+  details.howto summary { cursor: pointer; color: var(--text); font-weight: 600; }
+  details.howto code { font-family: var(--mono); color: var(--sand-2); font-size: .82rem; }
+  .modes { display: flex; gap: 6px; margin: 0 0 14px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 14px; padding: 4px; width: fit-content; max-width: 100%; }
+  .modes button { border: 0; background: transparent; padding: 9px 14px; border-radius: 10px; color: var(--muted); font-weight: 600; }
+  .modes button.on { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .dist { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; max-width: 420px; }
+  .dist div { background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+  .dist b { display: block; font-size: 1.35rem; color: var(--sand); line-height: 1.1; }
+  .dist span { font-size: .72rem; color: var(--muted); }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: .82rem; color: var(--muted); }
+  .facts b { color: var(--text); font-weight: 650; }
+  .tag { display: inline-block; font-size: .68rem; padding: 2px 7px; border-radius: 999px; background: rgba(127,216,201,.15); color: var(--foam); margin-left: 6px; vertical-align: 2px; }
+  .timeline .span { position: absolute; bottom: 18px; height: 4px; border-radius: 3px; opacity: .35; }
+  table.st { border-collapse: collapse; font-size: .78rem; margin-top: 8px; }
+  table.st td, table.st th { padding: 3px 8px; border-bottom: 1px dashed var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+  table.st th { color: var(--muted); font-weight: 500; }
+  .logopts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: .8rem; color: var(--muted); }
+  .logopts select, .logopts input { font: inherit; font-size: .82rem; padding: 7px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); }
+  .logopts input { width: 70px; }
+  .logopts label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .split { display: flex; gap: 14px; margin-top: 10px; font-size: .8rem; color: var(--muted); flex-wrap: wrap; }
+  .split b { color: var(--text); font-weight: 650; }
+  .split .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
+  .stack { display: flex; height: 6px; border-radius: 4px; overflow: hidden; background: var(--bg-2); margin-top: 8px; max-width: 260px; }
+  .stack i { display: block; height: 100%; }
+  .c-heck { background: var(--sand); } .c-sek { background: var(--foam); }
+
+  .log { display: grid; gap: 10px; }
+  .cand { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  .cand .top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+  .cand .top .sub { color: var(--muted); font-size: .8rem; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  .chips button { min-width: 52px; padding: 9px 10px; font-variant-numeric: tabular-nums; }
+  .chips button:hover { border-color: var(--sand); color: var(--sand); }
+  .chips input { width: 78px; font: inherit; font-size: .85rem; padding: 8px 9px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); }
+  .chips input.note { width: 180px; flex: 1; min-width: 140px; }
+  .hint { color: var(--muted); font-size: .78rem; margin: 6px 0 0; }
+  table.entries { width: 100%; border-collapse: collapse; font-size: .8rem; }
+  table.entries th { text-align: left; color: var(--muted); font-weight: 500; font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; padding: 6px 6px; border-bottom: 1px solid var(--line); }
+  table.entries td { padding: 7px 6px; border-bottom: 1px dashed var(--line); vertical-align: top; }
+  table.entries td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  table.entries button { padding: 3px 8px; font-size: .72rem; }
+  .calgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin: 8px 0 12px; }
+  .cal { background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; padding: 9px 11px; font-size: .8rem; }
+  .cal b { font-size: 1.05rem; color: var(--sand); }
+  .cal span { color: var(--muted); }
+  .profile svg { width: 100%; height: auto; display: block; }
+  .profile { background: var(--bg-2); border: 1px solid var(--line); border-radius: 14px; padding: 8px 8px 4px; margin-top: 12px; }
+  .spotbox { margin-top: 10px; font-size: .84rem; color: var(--muted); }
+  .spotbox b { color: var(--text); }
+  #map.picking { cursor: crosshair; outline: 2px solid var(--sand); }
+  footer { margin-top: 22px; color: var(--muted); font-size: .74rem; }
+  .ship-icon { transition: transform .5s; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="#132f38" stroke="#22444d"/>
+        <path d="M6 25c4 0 4-4 8-4s4 4 8 4 4-4 8-4 4 4 4 4" fill="none" stroke="#7fd8c9" stroke-width="2.4" stroke-linecap="round"/>
+        <path d="M11 17h15l-2.5 3.5H13.5z" fill="#f2c46d"/>
+        <rect x="16" y="12" width="5" height="5" rx="1" fill="#f2c46d"/>
+      </svg>
+      <div>
+        <h1 id="spotName">Rheinwelle</h1>
+        <p id="spotMeta">Schiffswellen-Vorhersage</p>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+      <button type="button" id="shareBtn" title="Link an Freunde schicken">↗ Teilen</button>
+      <div class="pill"><span class="dot" id="srcDot"></span><span id="srcText">verbinde …</span></div>
+    </div>
+  </header>
+
+  <div id="banner"></div>
+
+  <div class="modes" role="tablist">
+    <button type="button" data-mode="revier" role="tab">🏄 Mitsurfen im Revier</button>
+    <button type="button" data-mode="spot" role="tab">📍 Welle am Spot</button>
+  </div>
+
+  <div class="hero">
+    <div class="card next" id="nextCard">
+      <svg class="wave-art" width="360" height="140" viewBox="0 0 360 140" aria-hidden="true">
+        <path d="M0 90 C40 60 80 60 120 90 S200 120 240 90 S320 60 360 90 V140 H0Z" fill="#7fd8c9"/>
+        <path d="M0 110 C40 85 80 85 120 110 S200 135 240 110 S320 85 360 110 V140 H0Z" fill="#7fd8c9"/>
+      </svg>
+      <p class="eyebrow" id="nextTitle">Nächste passende Welle an deinem Spot</p>
+      <div id="nextBody"><div class="count">–</div><div class="at">Warte auf Schiffsdaten …</div></div>
+    </div>
+    <div class="card best">
+      <p class="eyebrow" id="bestTitle">Größte Welle der nächsten 90 min</p>
+      <div id="bestBody" style="color:var(--muted)">–</div>
+    </div>
+  </div>
+
+  <section>
+    <h2>Zeitstrahl <span id="tlHint">Balkenhöhe = geschätzte Wellenhöhe</span></h2>
+    <div class="timeline" id="timeline"></div>
+  </section>
+
+  <section>
+    <h2><span id="listTitle" style="color:inherit;font-size:inherit;font-weight:inherit">Anrollende Schiffe</span> <span id="listMeta"></span></h2>
+    <div class="controls" style="margin:0 0 10px">
+      <select id="filter">
+        <option value="0">alle Wellen</option>
+        <option value="2" selected>ab „brauchbar“</option>
+        <option value="3">ab „gut“</option>
+      </select>
+      <button id="notifyBtn" type="button">🔔 Hinweis 10 min vorher</button>
+    </div>
+    <div class="list" id="list"></div>
+  </section>
+
+  <section>
+    <h2>Wellen-Logbuch <span id="logMeta"></span></h2>
+    <p class="hint" style="margin:-4px 0 10px">Trag nach jedem Schiff ein, wie hoch die Welle wirklich war, in welchem Abstand du warst und ob du sie erwischt hast. Die App lernt daraus Korrekturfaktoren – getrennt nach Schiffstyp, Fahrtrichtung und Beladung. Erst Abstand und „Erwischt“ wählen, dann auf die Höhe tippen. Faustregel: Knöchel ≈ 0,1 m · Wade ≈ 0,3 m · Knie ≈ 0,5 m.</p>
+    <div class="log" id="logCands"></div>
+    <div id="calBox"></div>
+    <details class="howto" id="logDetails" style="margin-top:10px">
+      <summary>Alle Einträge <span id="logCount" style="color:var(--muted);font-weight:400"></span></summary>
+      <div id="logTable" style="margin-top:10px;overflow-x:auto"></div>
+      <div class="controls" style="margin-top:10px">
+        <button type="button" id="csvBtn">Als CSV herunterladen</button>
+        <button type="button" id="jsonBtn">Sicherung herunterladen</button>
+        <button type="button" id="importBtn">Sicherung einspielen</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+      <p class="hint" id="storeHint">CSV öffnet sich in Excel oder Numbers. Mit „Sicherung einspielen“ kannst du auch das Logbuch eines Freundes zu deinem dazunehmen – doppelte Einträge werden übersprungen.</p>
+    </details>
+  </section>
+
+  <section class="grid2">
+    <div>
+      <h2>Karte <span>Rhein-km <span id="spotKm">–</span></span></h2>
+      <div id="map"></div>
+      <div class="controls"><button id="pickBtn" type="button">📍 Spot auf der Karte setzen</button><span id="pickHint" class="hint" style="align-self:center"></span></div>
+      <div class="spotbox" id="spotBox"></div>
+      <div class="profile" id="profile"></div>
+    </div>
+    <div>
+      <h2>Bedingungen <span id="gaugeTime"></span></h2>
+      <div class="stats" id="stats"></div>
+      <details class="howto" style="margin-top:12px">
+        <summary>Wie wird gerechnet?</summary>
+        <p><b>Zeitpunkt:</b> Die Entfernung des Schiffs entlang des Flusses bis zu deinem Spot wird durch seine Geschwindigkeit der letzten Minuten geteilt. Gerechnet wird mit Bug und Heck, nicht mit der AIS-Antenne: Die Bugwellen laufen schräg nach hinten aus und kommen kurz nach dem Bug an, die Heckwelle rollt an, wenn das Heck auf deiner Höhe ist. Bei einem 110-m-Schiff mit 10 km/h liegen dazwischen rund 40 Sekunden.</p>
+        <p><b>Wellenhöhe:</b> Verfahren der Bundesanstalt für Wasserbau (BAW, „GBB 2010“). Ein Schiff macht zwei Wellensysteme:</p>
+        <p><span class="sw c-heck" style="display:inline-block;width:9px;height:9px;border-radius:2px"></span> <b>Heckwelle (Primärwelle):</b> Das Schiff drückt Wasser zur Seite, neben ihm sinkt der Wasserspiegel ab (Absunk), am Heck schießt er wieder hoch. Gerechnet über das echte Querprofil bei Rhein-km 695 (Inland ENC der WSV): Einflussbreite <code>b_E = 1,6·(L + 1,75·B)</code>, Querschnittsverhältnis <code>n = A/(B·T)</code>, kritische Geschwindigkeit nach Schijf, dann Absunk aus Kontinuität und Bernoulli, Heckwelle <code>≈ C_H · Absunk</code> (C_H 1,3–1,5 je nach Tiefgang zu Wassertiefe). Das ist die lange, schiebende Welle.</p>
+        <p><span class="sw c-sek" style="display:inline-block;width:9px;height:9px;border-radius:2px"></span> <b>Bugwellen (Sekundärwellen):</b> <code>H = A_W · f_cr · (v²/g)^4/3 · u′^−1/3</code>. A_W = 0,25 Motorschiffe, 0,35 leere und bis 0,8 beladene breite Schubverbände; f_cr wächst nahe der kritischen Geschwindigkeit bis 1,7; u′ ist der Abstand Bordwand → Spot, aus der Position der AIS-Antenne im Schiff berechnet.</p>
+        <p>Am Heck überlagern sich beide (Heckwelle + ½ Bugwelle). Am Spot kommt noch das Aufsteilen im flachen Wasser dazu; höher als 0,78 × Wassertiefe wird keine Welle, dann bricht sie. Entscheidend ist die Geschwindigkeit <em>durch das Wasser</em> (Bergfahrer: über Grund + Strömung) und der Tiefgang (aus AIS) – deshalb machen beladene Bergfahrer die besten Wellen.</p>
+        <p><b>Mitsurfen im Revier:</b> Für jedes Schiff wird an fünf Querprofilen zwischen Mülheimer Brücke und Niehler Hafen gerechnet, wie hoch die Welle 30, 60 und 100 m neben der Bordwand ist, und wie schnell sie gegenüber dem Wasser läuft: die Heckwelle so schnell wie das Schiff durchs Wasser fährt, die schrägen Bugwellen mit etwa 82 % davon. Unter ca. 10 km/h trägt sie einen Pumpfoil kaum – deshalb sind Talfahrer trotz schneller Fahrt über Grund oft schwach. Die Bewertung kombiniert Höhe und Wellentempo.</p>
+        <p><b>Ladung:</b> Tonnen und Auslastung sind Schätzungen aus dem AIS-Tiefgang (Länge × Breite × Eintauchung über leer). Unmögliche Tiefgänge werden verworfen. Das Schiffsgedächtnis merkt sich für jedes Schiff den kleinsten und größten gemeldeten Tiefgang und wird mit jedem Vorbeifahren genauer.</p>
+        <p>Das Verfahren ist für Uferbelastung gemacht und an Messungen geeicht, kennt aber deinen Spot nicht. Dafür ist das Wellen-Logbuch da: Nach etwa 10 Einträgen je Schiffsgruppe passt die Vorhersage zu deinem Spot.</p>
+      </details>
+    </div>
+  </section>
+
+  <footer>
+    Schiffsdaten: <span id="footSrc">–</span> · Pegel: PEGELONLINE (WSV) · Flussachse & Karte: © OpenStreetMap-Mitwirkende, © CARTO ·
+    Keine Gewähr – Schifffahrt hat Vorrang. Nach § 6.17 RheinSchPV ist Mitfahren im Sogwasser ohne Erlaubnis des Schiffsführers verboten und zu fahrenden Schiffen ausreichend Abstand zu halten.
+  </footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const fmtNum = (n, d = 1) => n == null ? '–' : Number(n).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const lvlColor = (l) => getComputedStyle(document.documentElement).getPropertyValue('--lvl' + l).trim();
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let data = null;
+let openMmsi = null;
+let notifyOn = false;
+const notified = new Set();
+try { notifyOn = localStorage.getItem('rw-notify') === '1'; } catch {}
+try { const f = localStorage.getItem('rw-filter'); if (f) $('filter').value = f; } catch {}
+
+function countdown(iso) {
+  const s = Math.round((Date.parse(iso) - Date.now()) / 1000);
+  if (s <= -30) return { big: 'jetzt', unit: 'gerade vorbei', past: true };
+  if (s < 60) return { big: 'jetzt', unit: '' };
+  const m = Math.floor(s / 60);
+  if (m < 60) return { big: String(m), unit: 'min' };
+  return { big: `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, unit: 'h' };
+}
+const dirLabel = (d) => d === 'upstream' ? { i: '↑', t: 'Bergfahrt (flussaufwärts)' } : { i: '↓', t: 'Talfahrt (flussabwärts)' };
+
+function renderHeader() {
+  const s = data.spot;
+  $('spotName').textContent = s.name;
+  $('spotMeta').textContent = `Rhein-km ${fmtNum(s.riverKm, 1)} · ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}`;
+  $('spotKm').textContent = fmtNum(s.riverKm, 1);
+  const p = data.provider;
+  const isDemo = p.id === 'demo';
+  const fresh = p.lastMessageAt && Date.now() - Date.parse(p.lastMessageAt) < 120000;
+  $('srcDot').className = 'dot ' + (isDemo ? 'demo' : fresh ? 'live' : 'err');
+  $('srcText').textContent = isDemo ? 'Demo-Daten' : fresh ? `Live · ${p.name}` : `${p.name}: ${p.detail ?? 'keine Daten'}`;
+  $('footSrc').textContent = p.id === 'openwaters' ? 'Open Waters AIS (openwaters.io; Quellen u. a. AISHub-Netz, aisstream.io)' : p.name;
+  let banner = '';
+  if (isDemo) banner = '<div class="banner">Demo-Modus: Die Schiffe sind simuliert, fahren aber auf dem echten Rheinverlauf. Für echte Daten eine Datenquelle in der config.json eintragen (siehe Anleitung).</div>';
+  else if (!fresh) banner = `<div class="banner err">Seit über 2 Minuten keine Schiffsdaten von „${esc(p.name)}“ (${esc(p.detail ?? '')}). Die Vorhersage ist veraltet.</div>`;
+  if (data.gauge.status === 'error') banner += `<div class="banner err">Pegel Köln nicht abrufbar (${esc(data.gauge.error)}). Es wird mit dem letzten bekannten Wert gerechnet.</div>`;
+  $('banner').innerHTML = banner;
+}
+
+function shipLine(v) {
+  const bits = [v.category];
+  if (v.loadClass && v.loadClass !== '–' && v.loadClass !== 'unbekannt') bits.push(v.cargoTonnes != null ? `${v.loadClass} ~${v.cargoTonnes.toLocaleString('de-DE')} t (${Math.round(v.loadRatio * 100)} %)` : v.loadClass);
+  if (v.length) bits.push(`${v.length} m`);
+  if (v.draught) bits.push(`Tiefgang ${fmtNum(v.draught)} m`);
+  return bits.join(' · ');
+}
+
+function splitHtml(v) {
+  const sum = Math.max(0.001, v.heckWave_m + 0.5 * v.secondaryWave_m);
+  const a = Math.min(100, (v.heckWave_m / sum) * 100);
+  return `<div class="stack"><i class="c-heck" style="width:${a}%"></i><i class="c-sek" style="width:${100 - a}%"></i></div>
+    <div class="split"><span><i class="sw c-heck"></i>Heckwelle <b class="num">${fmtNum(v.heckWave_m, 2)} m</b> · ${fmtTime(v.heckAt)}</span>
+    <span><i class="sw c-sek"></i>Bugwellen <b class="num">${fmtNum(v.secondaryWave_m, 2)} m</b> · ${fmtTime(v.secondaryAt)}</span></div>`;
+}
+
+function renderNext() {
+  const min = Number($('filter').value);
+  const future = data.vessels.filter((x) => Date.parse(x.waveAt) > Date.now() - 30000);
+  const v = future.find((x) => x.ratingLevel >= min);
+  const smallerBefore = v ? future.filter((x) => Date.parse(x.waveAt) < Date.parse(v.waveAt)).length : 0;
+  if (!v) {
+    $('nextBody').innerHTML = `<div class="count">–</div><div class="at">${future.length
+      ? `${future.length} Schiff${future.length > 1 ? 'e' : ''} im Anmarsch, aber keine Welle über deiner Schwelle in den nächsten 90 min.`
+      : 'Gerade kein Schiff im Anmarsch.'}</div>`;
+    return;
+  }
+  const c = countdown(v.waveAt);
+  const d = dirLabel(v.direction);
+  $('nextBody').innerHTML = `
+    <div class="count num" data-cd="${v.waveAt}">${c.big}<small>${c.unit}</small></div>
+    <div class="at num">Welle ca. ${fmtTime(v.waveAt)} Uhr · ± ${Math.max(1, Math.round(v.etaUncertaintySec / 60))} min</div>
+    <div class="ship"><b>${esc(v.name)}</b><span class="dir"><i>${d.i}</i>${d.t}</span></div>
+    <div class="sub" style="color:var(--muted);font-size:.85rem;margin-top:2px">${esc(shipLine(v))} · noch ${fmtNum(v.distanceAlongRiver_m / 1000)} km</div>
+    <div class="wavebig">
+      <div class="h num">~${fmtNum(v.waveHeight_m, 2)} m</div>
+      <div class="meta"><span class="badge lvl${v.ratingLevel}">${v.rating}</span><br>${fmtNum(v.waveRange_m[0], 2)}–${fmtNum(v.waveRange_m[1], 2)} m · Periode ~${fmtNum(v.wavePeriod_s)} s</div>
+    </div>
+    ${splitHtml(v)}
+    ${smallerBefore ? `<div class="at" style="font-size:.8rem;margin-top:10px">Davor ${smallerBefore === 1 ? 'kommt noch 1 kleinere Welle' : `kommen noch ${smallerBefore} kleinere Wellen`}.</div>` : ''}`;
+}
+
+function renderBest() {
+  const v = data.best;
+  if (!v) { $('bestBody').innerHTML = '<span style="color:var(--muted)">Keine Welle in Sicht.</span>'; return; }
+  const d = dirLabel(v.direction);
+  $('bestBody').innerHTML = `
+    <div class="h num">~${fmtNum(v.waveHeight_m, 2)} m <span class="badge lvl${v.ratingLevel}" style="vertical-align:middle">${v.rating}</span></div>
+    <div class="rowline"><span>Schiff</span><span><b>${esc(v.name)}</b></span></div>
+    <div class="rowline"><span>Ankunft Welle</span><span class="num">${fmtTime(v.waveAt)} Uhr (<span data-cd2="${v.waveAt}">${countdown(v.waveAt).big} ${countdown(v.waveAt).unit}</span>)</span></div>
+    <div class="rowline"><span>Richtung</span><span>${d.i} ${d.t.split(' ')[0]}</span></div>
+    <div class="rowline"><span>Fahrt durchs Wasser</span><span class="num">${fmtNum(v.speedThroughWaterKnots)} kn (${fmtNum(v.speedThroughWaterKnots * 1.852)} km/h)</span></div>`;
+}
+
+function renderTimeline() {
+  const el = $('timeline');
+  const horizon = 90 * 60 * 1000;
+  const now = Date.now();
+  const maxH = Math.max(0.5, ...data.vessels.map((v) => v.waveHeight_m));
+  let html = '';
+  for (let m = 0; m <= 90; m += 15) {
+    html += `<div class="tick" style="left:${(m / 90) * 100}%">${m === 0 ? 'jetzt' : '+' + m + ' min'}</div>`;
+  }
+  html += '<div class="axis"></div><div class="now"></div>';
+  for (const v of data.vessels) {
+    const x = (Date.parse(v.waveAt) - now) / horizon;
+    if (x < -0.01 || x > 1) continue;
+    const h = Math.max(6, (v.waveHeight_m / maxH) * 64);
+    html += `<div class="bar" title="${esc(v.name)} · ${fmtTime(v.waveAt)} · ~${fmtNum(v.waveHeight_m, 2)} m" data-mmsi="${v.mmsi}"
+      style="left:${Math.max(0.6, x * 100)}%;height:${h}px;background:${lvlColor(v.ratingLevel)}"></div>`;
+  }
+  el.innerHTML = html;
+  el.querySelectorAll('.bar').forEach((b) => b.onclick = () => { openMmsi = b.dataset.mmsi; renderList(); document.querySelector(`.item[data-mmsi="${openMmsi}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+}
+
+function renderList() {
+  const min = Number($('filter').value);
+  const items = data.vessels.filter((v) => v.ratingLevel >= min);
+  $('listMeta').textContent = `${items.length} von ${data.vessels.length} Schiffen`;
+  if (!items.length) {
+    $('list').innerHTML = `<div class="empty">${data.vessels.length ? 'Keine Welle über dieser Schwelle in den nächsten 90 Minuten.' : 'Noch keine Schiffe im Anmarsch.'}</div>`;
+    return;
+  }
+  const maxH = 0.6;
+  $('list').innerHTML = items.map((v) => {
+    const c = countdown(v.waveAt);
+    const d = dirLabel(v.direction);
+    return `<div class="item ${openMmsi === v.mmsi ? 'open' : ''}" data-mmsi="${v.mmsi}">
+      <div class="t num">${fmtTime(v.waveAt)}<small data-cd3="${v.waveAt}">${c.past ? 'vorbei' : c.big === 'jetzt' ? 'jetzt' : 'in ' + c.big + ' ' + c.unit}</small></div>
+      <div><div class="name">${esc(v.name)} <span class="dir"><i>${d.i}</i></span></div>
+        <div class="sub">${esc(shipLine(v))} · ${fmtNum(v.distanceAlongRiver_m / 1000)} km entfernt</div></div>
+      <div class="w"><b class="num">${fmtNum(v.waveHeight_m, 2)} m</b>
+        <div class="meter"><i style="width:${Math.min(100, (v.waveHeight_m / maxH) * 100)}%;background:${lvlColor(v.ratingLevel)}"></i></div>
+        <span class="badge lvl${v.ratingLevel}">${v.rating}</span></div>
+      <div class="details"><dl>
+        <div><dt>Bug auf deiner Höhe</dt><dd class="num">${fmtTime(v.passAt)} Uhr</dd></div>
+        <div><dt>Bugwellen</dt><dd class="num">${fmtTime(v.secondaryAt)} · ${fmtNum(v.secondaryWave_m, 2)} m · ${fmtNum(v.secondaryPeriod_s)} s</dd></div>
+        <div><dt>Heckwelle</dt><dd class="num">${fmtTime(v.heckAt)} · ${fmtNum(v.heckWave_m, 2)} m · ${fmtNum(v.heckPeriod_s)} s</dd></div>
+        <div><dt>Wellenlänge Heckwelle</dt><dd class="num">~${v.heckWavelength_m} m</dd></div>
+        <div><dt>Fahrt über Grund</dt><dd class="num">${fmtNum(v.sogKnots)} kn · ${fmtNum(v.sogKnots * 1.852)} km/h</dd></div>
+        <div><dt>Fahrt durchs Wasser</dt><dd class="num">${fmtNum(v.speedThroughWaterKnots * 1.852)} km/h</dd></div>
+        <div><dt>Kritische Geschw.</dt><dd class="num">${fmtNum(v.physics.vKrit_kmh)} km/h · ${Math.round(v.physics.critRatio * 100)} %${v.physics.speedCapped ? ' (begrenzt)' : ''}</dd></div>
+        <div><dt>Beladung</dt><dd>${v.loadKnown ? `${v.loadClass} (${Math.round(v.loadRatio * 100)} %)` : v.loadClass === '–' ? '–' : 'unbekannt'}</dd></div>
+        <div><dt>Tiefgang gerechnet</dt><dd class="num">${fmtNum(v.physics.draughtUsed_m)} m${v.physics.draughtAssumed ? ' (angenommen)' : ''}</dd></div>
+        <div><dt>Abstand Bordwand–Spot</dt><dd class="num">~${v.lateralDistance_m} m</dd></div>
+        <div><dt>Fährt bei</dt><dd class="num">${v.shipOffset_m > 0 ? v.shipOffset_m + ' m rechts' : -v.shipOffset_m + ' m links'} der Achse</dd></div>
+        <div><dt>Absunk am Schiff</dt><dd class="num">${fmtNum(v.physics.drawdownShip_m * 100, 0)} cm · Rückstrom ${fmtNum(v.physics.returnCurrent_ms)} m/s</dd></div>
+        <div><dt>Querschnitt n = A/A_M</dt><dd class="num">${fmtNum(v.physics.n)} · b_E ${v.physics.influenceWidth_m} m</dd></div>
+        <div><dt>Beiwerte</dt><dd class="num">A_W ${fmtNum(v.physics.aw, 2)} · f_cr ${fmtNum(v.physics.fcr, 2)} · C_H ${fmtNum(v.physics.cH, 2)}</dd></div>
+        <div><dt>Kalibrierung</dt><dd class="num">× ${fmtNum(v.calibration.factor, 2)} ${v.calibration.n ? `(${v.calibration.n} Einträge: ${esc(v.calibration.level)})` : '(noch keine Einträge)'}</dd></div>
+        <div><dt>Position bei</dt><dd class="num">Rhein-km ${fmtNum(v.riverKm, 1)}</dd></div>
+        <div><dt>Ziel</dt><dd>${esc(v.destination ?? '–')}</dd></div>
+        <div><dt>MMSI</dt><dd class="num">${v.mmsi}</dd></div>
+        <div><dt>Verlässlichkeit</dt><dd>${v.confidence}${v.broken ? ' · bricht am Spot' : ''}</dd></div>
+      </dl></div>
+    </div>`;
+  }).join('');
+  $('list').querySelectorAll('.item').forEach((el) => el.onclick = () => { openMmsi = openMmsi === el.dataset.mmsi ? null : el.dataset.mmsi; renderList(); });
+}
+
+function renderStats() {
+  const g = data.gauge;
+  $('gaugeTime').textContent = g.measuredAt ? `Pegel Köln, ${fmtTime(g.measuredAt)} Uhr` : g.source;
+  const st = (k, v, small = '') => `<div class="stat"><div class="k">${k}</div><div class="v num">${v} <small>${small}</small></div></div>`;
+  $('stats').innerHTML =
+    st('Pegel Köln', g.gaugeCm ?? '–', 'cm') +
+    st('Abfluss', g.dischargeM3s != null ? Math.round(g.dischargeM3s).toLocaleString('de-DE') : '–', 'm³/s') +
+    st('Strömung (geschätzt)', fmtNum(g.current_kmh), 'km/h') +
+    st('Tiefe Fahrrinne', fmtNum(g.depth_m), 'm (Mitte)') +
+    st('Tiefe an deinem Spot', fmtNum(g.spotDepth_m), 'm') +
+    st('Wassertemperatur', g.waterTempC != null ? fmtNum(g.waterTempC) : '–', '°C') +
+    st('Schiffe empfangen', data.allPositions.length, `${data.provider.messages.toLocaleString('de-DE')} Meldungen`) +
+    st('Flussbreite', g.width_m, `m · Ø ${fmtNum(g.meanDepth_m)} m tief`);
+}
+
+
+
+// ---------------- Modus: Mitsurfen im Revier / Welle am Spot
+let mode = 'revier';
+try { mode = localStorage.getItem('rw-mode') || 'revier'; } catch {}
+document.querySelectorAll('.modes button').forEach((b) => b.onclick = () => { mode = b.dataset.mode; try { localStorage.setItem('rw-mode', mode); } catch {} renderAll(); });
+const rideFilterOptions = '<option value="0">alle Wellen</option><option value="2">ab „surfbar“</option><option value="3">ab „gut“</option>';
+const spotFilterOptions = '<option value="0">alle Wellen</option><option value="2">ab „brauchbar“</option><option value="3">ab „gut“</option>';
+
+function revierTime(v) {
+  const now = Date.now();
+  const a = Date.parse(v.revier.entryAt), b = Date.parse(v.revier.exitAt);
+  if (a <= now + 15000) return { big: 'jetzt', unit: '', line: `im Revier bis ${fmtTime(v.revier.exitAt)} Uhr`, inside: true };
+  const c = countdown(v.revier.entryAt);
+  return { big: c.big, unit: c.unit, line: `ab ${fmtTime(v.revier.entryAt)} im Revier · bis ${fmtTime(v.revier.exitAt)} Uhr (${Math.round((b - a) / 60000)} min)`, inside: false };
+}
+function distTiles(v) {
+  return `<div class="dist">${v.wake.heights.map((x) => `<div><span>${x.d} m neben dem Schiff</span><b class="num">${x.h == null ? '–' : fmtNum(x.h, 2) + ' m'}</b></div>`).join('')}</div>`;
+}
+function wakeFacts(v) {
+  const w = v.wake;
+  return `<div class="facts"><span>Heckwelle läuft <b class="num">${fmtNum(w.heckSpeed_kmh)} km/h</b></span><span>Bugwellen <b class="num">${fmtNum(w.bugSpeed_kmh)} km/h</b></span><span>Wellenlänge <b class="num">${w.heckWavelength_m} m</b></span><span>beste Stelle <b class="num">km ${fmtNum(w.bestKm, 1)}</b></span></div>`;
+}
+function renderNextRevier() {
+  const min = Number($('filter').value);
+  const list = data.revierVessels;
+  const v = list.find((x) => x.wake.ratingLevel >= min);
+  if (!v) {
+    $('nextBody').innerHTML = `<div class="count">–</div><div class="at">${list.length ? `${list.length} Schiff${list.length > 1 ? 'e' : ''} in den nächsten 90 min, aber keine Welle über deiner Schwelle.` : 'Gerade kein Schiff in Richtung Revier.'}</div>`;
+    return;
+  }
+  const t = revierTime(v);
+  const d = dirLabel(v.direction);
+  $('nextBody').innerHTML = `
+    <div class="count num" data-rv="${v.revier.entryAt}">${t.big}<small>${t.unit}</small></div>
+    <div class="at num">${t.line}</div>
+    <div class="ship"><b>${esc(v.name)}</b><span class="dir"><i>${d.i}</i>${d.t}</span> <span class="badge lvl${v.wake.ratingLevel}">${v.wake.rating}</span></div>
+    <div class="sub" style="color:var(--muted);font-size:.85rem;margin-top:2px">${esc(shipLine(v))}</div>
+    ${distTiles(v)}
+    ${wakeFacts(v)}
+    ${(() => { const h = v.wake.heights; return h[0].h && h[2].h && h[0].h / h[2].h < 1.25 ? `<div class="at" style="font-size:.8rem;margin-top:8px">Bei ${h[2].d} m ist die Welle fast so hoch wie bei ${h[0].d} m – Abstand kostet dich hier kaum Höhe.</div>` : ''; })()}`;
+}
+function renderBestRevier() {
+  const v = data.bestRide;
+  if (!v) { $('bestBody').innerHTML = '<span style="color:var(--muted)">Keine Welle in Sicht.</span>'; return; }
+  const d = dirLabel(v.direction);
+  const h = v.wake.heights;
+  $('bestBody').innerHTML = `
+    <div class="h num">~${fmtNum(h[0].h, 2)} m <span class="badge lvl${v.wake.ratingLevel}" style="vertical-align:middle">${v.wake.rating}</span></div>
+    <div class="rowline"><span>Schiff</span><span><b>${esc(v.name)}</b></span></div>
+    <div class="rowline"><span>Im Revier</span><span class="num">${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} Uhr</span></div>
+    <div class="rowline"><span>Richtung</span><span>${d.i} ${d.t.split(' ')[0]}</span></div>
+    <div class="rowline"><span>Welle läuft</span><span class="num">${fmtNum(v.wake.heckSpeed_kmh)} km/h</span></div>
+    <div class="rowline"><span>Ladung</span><span class="num">${v.cargoTonnes != null ? `~${v.cargoTonnes.toLocaleString('de-DE')} t · ${Math.round(v.loadRatio * 100)} %` : esc(v.loadClass)}</span></div>`;
+}
+function renderTimelineRevier() {
+  const el = $('timeline');
+  const horizon = 90 * 60 * 1000, now = Date.now();
+  const list = data.revierVessels;
+  const maxH = Math.max(0.4, ...list.map((v) => v.wake.heights[0].h ?? 0));
+  let html = '';
+  for (let m = 0; m <= 90; m += 15) html += `<div class="tick" style="left:${(m / 90) * 100}%">${m === 0 ? 'jetzt' : '+' + m + ' min'}</div>`;
+  html += '<div class="axis"></div><div class="now"></div>';
+  for (const v of list) {
+    const a = Math.max(0, (Date.parse(v.revier.entryAt) - now) / horizon), b = Math.min(1, (Date.parse(v.revier.exitAt) - now) / horizon);
+    if (a > 1) continue;
+    const col = lvlColor(v.wake.ratingLevel);
+    html += `<div class="span" style="left:${a * 100}%;width:${Math.max(0.5, (b - a) * 100)}%;background:${col}"></div>`;
+    const h = Math.max(6, ((v.wake.heights[0].h ?? 0) / maxH) * 64);
+    html += `<div class="bar" title="${esc(v.name)} · ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} · ~${fmtNum(v.wake.heights[0].h, 2)} m" data-mmsi="${v.mmsi}" style="left:${Math.max(0.6, a * 100)}%;height:${h}px;background:${col}"></div>`;
+  }
+  el.innerHTML = html;
+  el.querySelectorAll('.bar').forEach((b) => b.onclick = () => { openMmsi = b.dataset.mmsi; renderListRevier(); document.querySelector(`.item[data-mmsi="${openMmsi}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+}
+function stationTable(v) {
+  const ds = data.revier.wake.showDistances_m;
+  return `<table class="st"><tr><th style="text-align:left">Stelle</th>${ds.map((d) => `<th>${d} m</th>`).join('')}<th>Seite</th></tr>
+    ${v.wake.stations.map((s) => `<tr><td style="text-align:left">km ${fmtNum(s.km, 1)}</td>${ds.map((d) => { const i = data.revier.wake.distances_m.indexOf(d); return `<td>${s.h[i] == null ? '–' : fmtNum(s.h[i], 2)}</td>`; }).join('')}<td>${s.side}</td></tr>`).join('')}</table>`;
+}
+function renderListRevier() {
+  const min = Number($('filter').value);
+  const all = data.revierVessels;
+  const items = all.filter((v) => v.wake.ratingLevel >= min);
+  $('listMeta').textContent = `${items.length} von ${all.length} Schiffen`;
+  if (!items.length) { $('list').innerHTML = `<div class="empty">${all.length ? 'Keine Welle über dieser Schwelle in den nächsten 90 Minuten.' : 'Noch keine Schiffe in Richtung Revier.'}</div>`; return; }
+  $('list').innerHTML = items.map((v) => {
+    const t = revierTime(v);
+    const d = dirLabel(v.direction);
+    const h = v.wake.heights;
+    return `<div class="item ${openMmsi === v.mmsi ? 'open' : ''}" data-mmsi="${v.mmsi}">
+      <div class="t num">${fmtTime(v.revier.entryAt)}<small data-rv3="${v.revier.entryAt}">${t.inside ? 'im Revier' : 'in ' + t.big + ' ' + t.unit}</small></div>
+      <div><div class="name">${esc(v.name)} <span class="dir"><i>${d.i}</i></span>${t.inside ? '<span class="tag">jetzt da</span>' : ''}</div>
+        <div class="sub">${esc(shipLine(v))}</div>
+        <div class="sub num">Welle ${fmtNum(v.wake.heckSpeed_kmh)} km/h · bis ${fmtTime(v.revier.exitAt)} Uhr im Revier</div></div>
+      <div class="w"><b class="num">${fmtNum(h[0].h, 2)} m</b>
+        <div class="meter"><i style="width:${Math.min(100, ((h[0].h ?? 0) / 0.6) * 100)}%;background:${lvlColor(v.wake.ratingLevel)}"></i></div>
+        <span class="badge lvl${v.wake.ratingLevel}">${v.wake.rating}</span></div>
+      <div class="details"><dl>
+        ${h.map((x) => `<div><dt>${x.d} m neben dem Schiff</dt><dd class="num">${x.h == null ? '–' : `${fmtNum(x.h, 2)} m (Heck ${fmtNum(x.heck, 2)} · Bug ${fmtNum(x.sek, 2)})`}</dd></div>`).join('')}
+        <div><dt>Heckwelle läuft</dt><dd class="num">${fmtNum(v.wake.heckSpeed_kmh)} km/h · ${v.wake.heckWavelength_m} m lang · ${fmtNum(v.wake.heckPeriod_s)} s</dd></div>
+        <div><dt>Bugwellen laufen</dt><dd class="num">${fmtNum(v.wake.bugSpeed_kmh)} km/h · ${v.wake.bugWavelength_m} m lang</dd></div>
+        <div><dt>Fahrt durchs Wasser</dt><dd class="num">${fmtNum(v.speedThroughWaterKnots * 1.852)} km/h (über Grund ${fmtNum(v.sogKnots * 1.852)})</dd></div>
+        <div><dt>Kritische Geschw.</dt><dd class="num">${fmtNum(v.physics.vKrit_kmh)} km/h · ${Math.round(v.physics.critRatio * 100)} %</dd></div>
+        <div><dt>Ladung (geschätzt)</dt><dd class="num">${v.cargoTonnes != null ? `~${v.cargoTonnes.toLocaleString('de-DE')} t · ${Math.round(v.loadRatio * 100)} %` : esc(v.loadClass)}</dd></div>
+        <div><dt>Tiefgang</dt><dd class="num">${v.draughtRejected ? 'AIS-Angabe unplausibel' : v.draught ? fmtNum(v.draught) + ' m' : 'unbekannt'} · leer ${fmtNum(v.draughtEmpty_m)} / voll ${fmtNum(v.draughtFull_m)} m${v.draughtFromMemory ? ' (aus Schiffsgedächtnis)' : ''}</dd></div>
+        <div><dt>Kalibrierung</dt><dd class="num">× ${fmtNum(v.calibration.factor, 2)} ${v.calibration.n ? `(${v.calibration.n})` : ''}</dd></div>
+        <div><dt>Position</dt><dd class="num">Rhein-km ${fmtNum(v.riverKm, 1)}</dd></div>
+        <div><dt>MMSI</dt><dd class="num">${v.mmsi}</dd></div>
+      </dl>${stationTable(v)}</div>
+    </div>`;
+  }).join('');
+  $('list').querySelectorAll('.item').forEach((el) => el.onclick = () => { openMmsi = openMmsi === el.dataset.mmsi ? null : el.dataset.mmsi; renderListRevier(); });
+}
+
+function renderAll() {
+  const rv = mode === 'revier' && data.revier;
+  document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === (rv ? 'revier' : 'spot')));
+  const f = $('filter'), cur = f.value;
+  const opts = rv ? rideFilterOptions : spotFilterOptions;
+  if (f.dataset.mode !== (rv ? 'r' : 's')) { f.innerHTML = opts; f.value = cur || '2'; f.dataset.mode = rv ? 'r' : 's'; }
+  $('nextTitle').textContent = rv ? `Nächste surfbare Welle · ${data.revier.name}` : 'Nächste passende Welle an deinem Spot';
+  $('bestTitle').textContent = rv ? 'Beste Welle der nächsten 90 min' : 'Größte Welle der nächsten 90 min';
+  $('tlHint').textContent = rv ? 'Balken = Einfahrt ins Revier, Linie = Zeit im Revier' : 'Balkenhöhe = geschätzte Wellenhöhe';
+  const onlyUp = data.directions && data.directions.length === 1 && data.directions[0] === 'upstream';
+  $('listTitle').textContent = (rv ? 'Schiffe durchs Revier' : 'Anrollende Schiffe') + (onlyUp ? ' · nur Bergfahrer' : '');
+  if (rv) { renderNextRevier(); renderBestRevier(); renderTimelineRevier(); renderListRevier(); }
+  else { renderNext(); renderBest(); renderTimeline(); renderList(); }
+  renderLog();
+}
+
+
+// ---------------- Teilen, Export, Import
+function download(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+$('csvBtn').onclick = async () => download('wellen-logbuch.csv', await (await fetch('/api/logbuch.csv')).blob());
+$('jsonBtn').onclick = async () => {
+  const j = await (await fetch('/api/logbuch.json')).json();
+  download(`rheinwelle-logbuch-${new Date().toISOString().slice(0, 10)}.json`, new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' }));
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async () => {
+  const f = $('importFile').files[0];
+  if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    const r = await fetch('/api/logbuch/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entries: j.entries }) });
+    const res = await r.json();
+    alertText(r.ok ? `${res.imported} Einträge übernommen.` : res.error);
+    await load(); loadLogTable();
+  } catch { alertText('Die Datei ist keine Rheinwelle-Sicherung.'); }
+  $('importFile').value = '';
+};
+$('shareBtn').onclick = async () => {
+  const url = location.href.split('?')[0].split('#')[0];
+  try {
+    if (navigator.share) { await navigator.share({ title: 'Rheinwelle', text: 'Wann kommt das nächste Schiff mit guter Welle?', url }); return; }
+  } catch { return; }
+  try { await navigator.clipboard.writeText(url); alertText('Link kopiert: ' + url); } catch { alertText(url); }
+};
+if (window.RHEINWELLE_STATIC) {
+  $('storeHint').textContent = 'Dein Logbuch, dein Spot und das Schiffsgedächtnis werden nur in diesem Browser auf diesem Gerät gespeichert. Lade ab und zu eine Sicherung herunter. Mit „Sicherung einspielen“ kannst du auch das Logbuch eines Freundes zu deinem dazunehmen – doppelte Einträge werden übersprungen.';
+}
+
+// ---------------- Spot & Querprofil
+function renderSpot() {
+  const sp = data.spot;
+  const side = sp.offsetFromAxis_m > 0 ? `${sp.offsetFromAxis_m} m rechts (Stammheimer Seite)` : sp.offsetFromAxis_m < 0 ? `${-sp.offsetFromAxis_m} m links (Niehler Seite)` : 'auf der Flussachse';
+  let warn = '';
+  if (mode === 'revier') warn = '';
+  else if (sp.inFairway) warn = `<div class="banner err" style="margin-top:8px">Dein Spot liegt mitten in der Fahrrinne. Dort fahren die Schiffe – und die Wellenhöhe hängt stark vom Abstand ab. Setz den Spot dorthin, wo du wirklich fährst (Button oben, dann auf die Karte tippen).</div>`;
+  else if (sp.zone === 'an Land') warn = `<div class="banner err" style="margin-top:8px">Der Spot liegt laut Querprofil an Land.</div>`;
+  $('spotBox').innerHTML = `Spot: <b>${esc(sp.zone || '–')}</b> · ${side} der Flussachse · Wassertiefe jetzt <b class="num">${fmtNum(sp.depth_m)} m</b>${warn}`;
+}
+
+let profileData = null;
+async function loadProfile() {
+  try { profileData = await (await fetch('/api/profil', { cache: 'no-store' })).json(); } catch { profileData = null; }
+  renderProfile();
+}
+function renderProfile() {
+  const el = $('profile');
+  if (!profileData) { el.innerHTML = ''; return; }
+  const P = profileData.points;
+  const W = 520, H = 150, padL = 34, padR = 10, top = 22, bottom = 26;
+  const x0 = P[0].offset - 20, x1 = P[P.length - 1].offset + 20;
+  const maxD = Math.max(4, ...P.map((p) => p.depth)) + 0.3;
+  const X = (o) => padL + ((o - x0) / (x1 - x0)) * (W - padL - padR);
+  const Y = (d) => top + (d / maxD) * (H - top - bottom);
+  const bed = P.map((p) => `${X(p.offset).toFixed(1)},${Y(p.depth).toFixed(1)}`).join(' ');
+  const glw = (profileData.gaugeCm - 139) / 100;
+  const fw = profileData.fairway;
+  let ships = '';
+  for (const v of data.vessels.slice(0, 6)) {
+    const x = X(Math.max(x0, Math.min(x1, v.shipOffset_m)));
+    ships += `<path d="M${x - 7} ${top - 2} L${x + 7} ${top - 2} L${x + 4} ${top + 5} L${x - 4} ${top + 5}Z" fill="${lvlColor(v.ratingLevel)}" opacity=".9"><title>${esc(v.name)} – ${v.shipOffset_m} m</title></path>`;
+  }
+  const sx = X(profileData.spotOffset);
+  const ticks = [-200, -100, 0, 100].map((o) => `<text x="${X(o)}" y="${H - 8}" fill="#8fb0ad" font-size="10" text-anchor="middle">${o > 0 ? '+' : ''}${o} m</text>`).join('');
+  const dTicks = [1, 2, 3, 4].filter((d) => d < maxD).map((d) => `<text x="${padL - 5}" y="${Y(d) + 3}" fill="#8fb0ad" font-size="10" text-anchor="end">${d} m</text><line x1="${padL}" x2="${W - padR}" y1="${Y(d)}" y2="${Y(d)}" stroke="#22444d" stroke-width=".6"/>`).join('');
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Querprofil des Rheins am Spot">
+    ${dTicks}
+    <rect x="${X(fw.von_m)}" y="${top}" width="${X(fw.bis_m) - X(fw.von_m)}" height="${H - top - bottom}" fill="#7fd8c9" opacity=".06"/>
+    <polygon points="${X(P[0].offset)},${Y(0)} ${bed} ${X(P[P.length - 1].offset)},${Y(0)}" fill="#1d5a6a" opacity=".75"/>
+    <polyline points="${bed}" fill="none" stroke="#a88e5f" stroke-width="2"/>
+    <line x1="${X(P[0].offset)}" x2="${X(P[P.length - 1].offset)}" y1="${Y(0)}" y2="${Y(0)}" stroke="#7fd8c9" stroke-width="1.5"/>
+    ${glw > 0.05 ? `<line x1="${X(P[0].offset)}" x2="${X(P[P.length - 1].offset)}" y1="${Y(glw)}" y2="${Y(glw)}" stroke="#7fd8c9" stroke-dasharray="3 4" stroke-width=".8" opacity=".6"/><text x="${W - padR}" y="${Y(glw) - 3}" fill="#7fd8c9" font-size="9" text-anchor="end" opacity=".8">GlW</text>` : ''}
+    <text x="${(X(fw.von_m) + X(fw.bis_m)) / 2}" y="${H - bottom - 6}" fill="#7fd8c9" font-size="10" text-anchor="middle" opacity=".7">Fahrrinne</text>
+    ${ships}
+    <line x1="${sx}" x2="${sx}" y1="${top - 12}" y2="${H - bottom}" stroke="#f2c46d" stroke-width="1.5" stroke-dasharray="2 3"/>
+    <circle cx="${sx}" cy="${top - 12}" r="5" fill="#f2c46d" stroke="#0b1d26" stroke-width="2"/>
+    <text x="${padL}" y="11" fill="#8fb0ad" font-size="10">← Niehl</text>
+    <text x="${W - padR}" y="11" fill="#8fb0ad" font-size="10" text-anchor="end">Stammheim →</text>
+    <text x="${(padL + W - padR) / 2}" y="11" fill="#8fb0ad" font-size="10" text-anchor="middle">Querprofil km 695 · Blick flussabwärts · Pegel ${profileData.gaugeCm} cm</text>
+    ${ticks}
+  </svg>`;
+}
+
+// ---------------- Wellen-Logbuch
+const CHIPS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8];
+function renderLog() {
+  const lb = data.logbook;
+  $('logMeta').textContent = lb.entries ? `${lb.entries} Einträge${lb.rides ? ` · ${lb.caught} von ${lb.rides} Wellen erwischt` : ''}${lb.typicalError ? ` · Abweichung ${lb.typicalError} (ohne Logbuch ${lb.typicalErrorUncalibrated})` : ''}` : 'noch leer';
+  const c = lb.candidates;
+  // Eingaben, an denen gerade getippt wird, nicht überschreiben
+  if (document.activeElement && $('logCands').contains(document.activeElement)) return;
+  const rv = mode === 'revier' && data.revier;
+  $('logCands').innerHTML = c.length ? c.map((v) => `
+    <div class="cand" data-mmsi="${v.mmsi}">
+      <div class="top"><div><b>${esc(v.name)}</b> <span class="dir"><i>${dirLabel(v.direction).i}</i></span>
+        <div class="sub">${esc(v.category)}${v.loadClass && v.loadClass !== '–' ? ' · ' + esc(v.loadClass) : ''} · ${v.revier ? `im Revier ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)}` : `Welle ${fmtTime(v.waveAt)} Uhr`}</div></div>
+        <div class="sub num">vorhergesagt <b style="color:var(--sand)">${rv && v.wake ? v.wake.heights.map((x) => `${fmtNum(x.h, 2)}`).join(' / ') + ' m' : fmtNum(v.waveHeight_m, 2) + ' m'}</b>${rv && v.wake ? `<br>bei ${v.wake.heights.map((x) => x.d).join(' / ')} m Abstand` : ' am Spot'}</div></div>
+      <div class="logopts">
+        <label>Abstand zum Schiff <select class="dist">${['', 20, 30, 40, 60, 80, 100, 150].map((d) => `<option value="${d}" ${rv && d === 30 ? 'selected' : ''}>${d === '' ? 'am Spot' : d + ' m'}</option>`).join('')}</select></label>
+        <label>Erwischt <select class="caught"><option value="">–</option><option value="1">ja</option><option value="0">nein</option></select></label>
+        <label>Fahrt <input class="ride" type="number" min="0" max="3600" step="5" placeholder="Sek."></label>
+      </div>
+      <div class="chips">${CHIPS.map((h) => `<button type="button" data-h="${h}">${h === 0 ? 'keine' : fmtNum(h, 1) + ' m'}</button>`).join('')}
+        <input type="number" step="0.05" min="0" max="3" placeholder="eigene m" aria-label="Eigene Höhe in Metern">
+        <input class="note" type="text" maxlength="200" placeholder="Notiz (optional): z. B. sauber, brach früh, Wind" aria-label="Notiz">
+        <button type="button" data-own="1">Speichern</button></div>
+    </div>`).join('')
+    : `<div class="empty" style="padding:16px">Gerade keine Welle zum Eintragen. Jedes Schiff erscheint hier, sobald es ins Revier kommt, und bleibt 3 Stunden stehen.</div>`;
+  $('logCands').querySelectorAll('.cand').forEach((card) => {
+    const send = async (h) => {
+      const note = card.querySelector('input.note').value;
+      const distance_m = card.querySelector('select.dist').value || null;
+      const cv = card.querySelector('select.caught').value;
+      const caught = cv === '' ? null : cv === '1';
+      const rideSec = card.querySelector('input.ride').value || null;
+      card.style.opacity = .5;
+      const r = await fetch('/api/logbuch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mmsi: card.dataset.mmsi, observed_m: h, note, distance_m, caught, rideSec }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { card.style.opacity = 1; alertText(j.error || 'Speichern fehlgeschlagen'); return; }
+      card.remove();
+      await load(); loadLogTable();
+    };
+    card.querySelectorAll('button[data-h]').forEach((b) => b.onclick = () => send(Number(b.dataset.h)));
+    card.querySelector('button[data-own]').onclick = () => {
+      const raw = String(card.querySelector('input[type=number]:not(.ride)').value).replace(',', '.');
+      if (raw === '') { send(null); return; }
+      const v = Number(raw);
+      if (!Number.isFinite(v) || v < 0 || v > 3) { alertText('Bitte eine Höhe zwischen 0 und 3 m eingeben.'); return; }
+      send(v);
+    };
+  });
+  const cats = lb.categories.filter((x) => x.depth === 3 || (x.depth === 1 && x.n >= 1));
+  $('calBox').innerHTML = lb.entries ? `<div class="calgrid">
+      <div class="cal"><span>Alle Wellen</span><br><b class="num">× ${fmtNum(lb.globalFactor, 2)}</b> <span>(${lb.entries})</span></div>
+      ${cats.filter((x) => x.depth === 3).map((x) => `<div class="cal"><span>${esc(x.group)} · ${x.direction === 'upstream' ? 'Berg' : 'Tal'} · ${esc(x.load)}</span><br><b class="num">× ${fmtNum(x.factor, 2)}</b> <span>(${x.n})</span></div>`).join('')}
+    </div><p class="hint">× 1,00 = Rechnung stimmt. × 1,30 = bei dir 30 % höher als gerechnet. Kategorien mit wenigen Einträgen werden zum Gruppenwert hin gezogen.</p>` : '';
+}
+let logTableOpen = false;
+$('logDetails').addEventListener('toggle', () => { logTableOpen = $('logDetails').open; if (logTableOpen) loadLogTable(); });
+async function loadLogTable() {
+  if (!logTableOpen) return;
+  const j = await (await fetch('/api/logbuch', { cache: 'no-store' })).json();
+  $('logCount').textContent = `(${j.entries.length})`;
+  if (!j.entries.length) { $('logTable').innerHTML = '<p>Noch keine Einträge.</p>'; return; }
+  $('logTable').innerHTML = `<table class="entries"><thead><tr><th>Zeit</th><th>Schiff</th><th>Kategorie</th><th class="n">gesehen</th><th class="n">gerechnet</th><th class="n">Abstand</th><th>erwischt</th><th class="n">Fahrt</th><th class="n">Ladung</th><th>Notiz</th><th></th></tr></thead><tbody>
+    ${j.entries.map((e) => `<tr><td class="num">${new Date(e.observedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
+      <td>${esc(e.name)}</td><td>${esc(e.group)} · ${e.direction === 'upstream' ? 'Berg' : 'Tal'} · ${esc(e.load)}</td>
+      <td class="n"><b>${e.observed_m == null ? '–' : fmtNum(e.observed_m, 2)}</b></td><td class="n">${fmtNum(e.predictedRaw_m, 2)}</td><td class="n">${e.distance_m != null ? e.distance_m + ' m' : 'Spot'}</td><td>${e.caught == null ? '–' : e.caught ? 'ja' : 'nein'}</td><td class="n">${e.rideSec != null ? e.rideSec + ' s' : '–'}</td><td class="n">${e.cargoTonnes != null ? e.cargoTonnes.toLocaleString('de-DE') + ' t' : '–'}</td>
+      <td>${esc(e.note)}</td><td><button type="button" data-del="${e.id}" title="Eintrag löschen">✕</button></td></tr>`).join('')}
+  </tbody></table>`;
+  $('logTable').querySelectorAll('button[data-del]').forEach((b) => b.onclick = async () => {
+    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Löschen?'; return; }
+    await fetch('/api/logbuch/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' });
+    await load(); loadLogTable();
+  });
+}
+
+// ---------------- Spot setzen
+let picking = false, pickMarker = null;
+$('pickBtn').onclick = () => {
+  if (!map) return;
+  picking = !picking;
+  $('map').classList.toggle('picking', picking);
+  $('pickBtn').classList.toggle('on', picking);
+  $('pickHint').textContent = picking ? 'Tipp auf der Karte auf die Stelle, an der du fährst.' : '';
+  if (picking && map.getZoom() < 15) map.setView([data.spot.lat, data.spot.lon], 16);
+  if (!picking && pickMarker) { map.removeLayer(pickMarker); pickMarker = null; }
+};
+function onMapPick(e) {
+  if (!picking) return;
+  if (pickMarker) map.removeLayer(pickMarker);
+  pickMarker = L.circleMarker(e.latlng, { radius: 9, color: '#f2c46d', weight: 3, fillOpacity: 0 }).addTo(map);
+  $('pickHint').innerHTML = `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)} <button type="button" id="pickOk">Übernehmen</button> <button type="button" id="pickNo">Abbrechen</button>`;
+  $('pickNo').onclick = () => $('pickBtn').onclick();
+  $('pickOk').onclick = async () => {
+    const r = await fetch('/api/spot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lat: e.latlng.lat, lon: e.latlng.lng }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { $('pickHint').textContent = j.error || 'Fehler'; return; }
+    $('pickBtn').onclick();
+    await load(); await loadProfile();
+    spotMarker.setLatLng([data.spot.lat, data.spot.lon]);
+  };
+}
+
+// ---------------- Karte
+let map, riverLayer, spotMarker, shipLayer;
+async function initMap() {
+  map = L.map('map', { zoomControl: true, attributionControl: true }).setView([data.spot.lat, data.spot.lon], 13);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19, subdomains: 'abcd',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  }).addTo(map);
+  try {
+    const r = await (await fetch('/api/river')).json();
+    riverLayer = L.polyline(r.coordinates, { color: '#7fd8c9', weight: 2, opacity: .45, dashArray: '4 6' }).addTo(map);
+  } catch {}
+  if (data.revier?.line?.length) {
+    L.polyline(data.revier.line, { color: '#f2c46d', weight: 5, opacity: .35, interactive: false }).addTo(map);
+    const ends = [data.revier.line[0], data.revier.line[data.revier.line.length - 1]];
+    ends.forEach((p, i) => L.circleMarker(p, { radius: 4, color: '#f2c46d', weight: 2, fillOpacity: 0, interactive: false }).addTo(map)
+      .bindTooltip(i === 0 ? `Mülheimer Brücke · km ${fmtNum(data.revier.vonKm, 1)}` : `Niehler Hafen · km ${fmtNum(data.revier.bisKm, 1)}`, { permanent: false }));
+  }
+  spotMarker = L.circleMarker([data.spot.lat, data.spot.lon], { radius: 9, color: '#0b1d26', weight: 3, fillColor: '#f2c46d', fillOpacity: 1, interactive: false })
+    .addTo(map);
+  shipLayer = L.layerGroup().addTo(map);
+  map.on('click', onMapPick);
+  // Ausschnitt: Spot plus die nächsten anrollenden Schiffe
+  const pts = mode === 'revier' && data.revier?.line ? [...data.revier.line, ...data.revierVessels.slice(0, 2).map((v) => [v.lat, v.lon])] : [[data.spot.lat, data.spot.lon], ...data.vessels.slice(0, 4).map((v) => [v.lat, v.lon])];
+  if (pts.length > 1) map.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
+}
+function shipIcon(color, cog, size = 26) {
+  return L.divIcon({
+    className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+    html: `<svg class="ship-icon" width="${size}" height="${size}" viewBox="0 0 26 26" style="transform:rotate(${cog ?? 0}deg)">
+      <path d="M13 2 L19 21 L13 17 L7 21 Z" fill="${color}" stroke="#0b1d26" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+  });
+}
+function renderMap() {
+  if (!map) return;
+  shipLayer.clearLayers();
+  const rvMode = mode === 'revier' && data.revier;
+  const forecast = new Map((rvMode ? data.revierVessels : data.vessels).map((v) => [v.mmsi, v]));
+  for (const p of data.allPositions) {
+    const v = forecast.get(p.mmsi);
+    const lvl = v ? (rvMode ? v.wake.ratingLevel : v.ratingLevel) : 0;
+    const color = v ? lvlColor(lvl) : '#4b6a70';
+    const m = L.marker([p.lat, p.lon], { icon: shipIcon(color, p.cog, v ? 26 : 18), zIndexOffset: v ? 1000 : 0 });
+    m.bindTooltip(v ? (rvMode ? `<b>${esc(v.name)}</b><br>Revier ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} · ~${fmtNum(v.wake.heights[0].h, 2)} m · ${v.wake.rating}` : `<b>${esc(v.name)}</b><br>Welle ${fmtTime(v.waveAt)} · ~${fmtNum(v.waveHeight_m, 2)} m`) : esc(p.name ?? 'MMSI ' + p.mmsi));
+    m.on('click', () => { if (v) { openMmsi = v.mmsi; rvMode ? renderListRevier() : renderList(); document.querySelector(`.item[data-mmsi="${v.mmsi}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
+    shipLayer.addLayer(m);
+  }
+}
+
+// ---------------- Hinweise
+function updateNotifyBtn() { $('notifyBtn').classList.toggle('on', notifyOn); $('notifyBtn').textContent = notifyOn ? '🔔 Hinweise an' : '🔔 Hinweis 10 min vorher'; }
+$('notifyBtn').onclick = async () => {
+  if (!notifyOn) {
+    if (!('Notification' in window)) { alertText('Dieser Browser unterstützt keine Benachrichtigungen.'); return; }
+    if (!window.isSecureContext) { alertText('Benachrichtigungen gehen nur über https oder direkt auf localhost.'); return; }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return;
+  }
+  notifyOn = !notifyOn;
+  try { localStorage.setItem('rw-notify', notifyOn ? '1' : '0'); } catch {}
+  updateNotifyBtn();
+};
+function alertText(t) { $('banner').insertAdjacentHTML('afterbegin', `<div class="banner">${esc(t)}</div>`); }
+function checkNotify() {
+  if (!notifyOn || !data || !window.Notification || Notification.permission !== 'granted') return;
+  const min = Math.max(2, Number($('filter').value));
+  if (mode === 'revier' && data.revier) {
+    for (const v of data.revierVessels) {
+      const s = (Date.parse(v.revier.entryAt) - Date.now()) / 1000;
+      if (v.wake.ratingLevel >= min && s > 0 && s < 600 && !notified.has('r' + v.mmsi)) {
+        notified.add('r' + v.mmsi);
+        new Notification(`${v.wake.rating}: ${v.name} in ${Math.round(s / 60)} min im Revier`, { body: `~${fmtNum(v.wake.heights[0].h, 2)} m bei ${v.wake.heights[0].d} m · Welle ${fmtNum(v.wake.heckSpeed_kmh)} km/h · ${dirLabel(v.direction).t}`, tag: 'r' + v.mmsi });
+        navigator.vibrate?.([200, 100, 200]);
+      }
+    }
+    return;
+  }
+  for (const v of data.vessels) {
+    const s = (Date.parse(v.waveAt) - Date.now()) / 1000;
+    const key = v.mmsi + v.waveAt.slice(0, 15);
+    if (v.ratingLevel >= min && s > 0 && s < 600 && !notified.has(v.mmsi)) {
+      notified.add(v.mmsi);
+      new Notification(`Welle in ${Math.round(s / 60)} min: ~${fmtNum(v.waveHeight_m, 2)} m`, { body: `${v.name} · ${dirLabel(v.direction).t} · ${fmtTime(v.waveAt)} Uhr`, tag: key });
+      navigator.vibrate?.([200, 100, 200]);
+    }
+  }
+}
+$('filter').onchange = () => { try { localStorage.setItem('rw-filter', $('filter').value); } catch {} renderAll(); };
+
+// ---------------- Laden
+async function load() {
+  try {
+    const res = await fetch('/api/board', { cache: 'no-store' });
+    data = await res.json();
+    renderHeader(); renderAll(); renderStats(); renderSpot();
+    if (!profileData || profileData.gaugeCm !== data.gauge.gaugeCm) await loadProfile(); else renderProfile();
+    checkNotify();
+    if (typeof L === 'undefined') {
+      $('map').innerHTML = '<div class="empty" style="height:100%;display:grid;place-items:center">Karte nicht geladen (keine Internetverbindung zum Kartendienst).</div>';
+      return;
+    }
+    if (!map) await initMap();
+    renderMap();
+  } catch (e) {
+    $('srcDot').className = 'dot err';
+    $('srcText').textContent = 'Server nicht erreichbar';
+  }
+}
+function tick() {
+  document.querySelectorAll('[data-cd]').forEach((el) => { const c = countdown(el.dataset.cd); el.innerHTML = `${c.big}<small>${c.unit}</small>`; });
+  document.querySelectorAll('[data-cd2]').forEach((el) => { const c = countdown(el.dataset.cd2); el.textContent = `${c.big} ${c.unit}`.trim(); });
+  document.querySelectorAll('[data-rv]').forEach((el) => { if (!data) return; const v = data.revierVessels.find((x) => x.revier.entryAt === el.dataset.rv); if (v) { const t = revierTime(v); el.innerHTML = `${t.big}<small>${t.unit}</small>`; } });
+  document.querySelectorAll('[data-cd3]').forEach((el) => { const c = countdown(el.dataset.cd3); el.textContent = c.past ? 'vorbei' : c.big === 'jetzt' ? 'jetzt' : 'in ' + c.big + ' ' + c.unit; });
+}
+updateNotifyBtn();
+load();
+setInterval(load, 10000);
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

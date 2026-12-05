@@ -1,0 +1,16 @@
+{
+  "name": "Rheinwelle – Schiffswellen Köln",
+  "short_name": "Rheinwelle",
+  "description": "Wann kommt das nächste Schiff mit einer guten Welle? Schiffswellen-Vorhersage zum Foilen am Rhein in Köln.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1d26",
+  "theme_color": "#0b1d26",
+  "lang": "de",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

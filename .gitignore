@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+# persönliche Daten des Node-Servers – nicht ins öffentliche Repository
+data/logbuch.json
+data/schiffe.json
+data/einstellungen.json
+data/vorhersagen.json
+data/*.tmp
