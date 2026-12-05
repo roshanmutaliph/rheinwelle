@@ -155,9 +155,6 @@
   .ptsbig { font-size: 1.1rem; font-weight: 800; }
   @media (max-width: 520px) { .pts { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
   .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(.82) contrast(.92) saturate(.55); }
-  .modes { display: flex; gap: 6px; margin: 0 0 14px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 14px; padding: 4px; width: fit-content; max-width: 100%; }
-  .modes button { border: 0; background: transparent; padding: 9px 14px; border-radius: 10px; color: var(--muted); font-weight: 600; }
-  .modes button.on { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
   .dist { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; max-width: 420px; }
   .dist div { background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
   .dist b { display: block; font-size: 1.35rem; color: var(--sand); line-height: 1.1; }
@@ -233,10 +230,6 @@
 
   <div id="mainView">
 
-  <div class="modes" role="tablist">
-    <button type="button" data-mode="revier" role="tab">🏄 Mitsurfen im Revier</button>
-    <button type="button" data-mode="spot" role="tab">📍 Welle am Spot</button>
-  </div>
 
   <div class="hero">
     <div class="card next" id="nextCard">
@@ -244,7 +237,7 @@
         <path d="M0 90 C40 60 80 60 120 90 S200 120 240 90 S320 60 360 90 V140 H0Z" fill="#7fd8c9"/>
         <path d="M0 110 C40 85 80 85 120 110 S200 135 240 110 S320 85 360 110 V140 H0Z" fill="#7fd8c9"/>
       </svg>
-      <p class="eyebrow" id="nextTitle">Nächste passende Welle an deinem Spot</p>
+      <p class="eyebrow" id="nextTitle">Nächste surfbare Welle</p>
       <div id="nextBody"><div class="count">–</div><div class="at">Warte auf Schiffsdaten …</div></div>
     </div>
     <div class="card best">
@@ -276,8 +269,6 @@
     <div>
       <h2>Karte <span>Rhein-km <span id="spotKm">–</span></span></h2>
       <div id="map"></div>
-      <div class="controls"><button id="pickBtn" type="button">📍 Spot auf der Karte setzen</button><span id="pickHint" class="hint" style="align-self:center"></span></div>
-      <div class="spotbox" id="spotBox"></div>
       <div class="profile" id="profile"></div>
     </div>
     <div>
@@ -285,11 +276,11 @@
       <div class="stats" id="stats"></div>
       <details class="howto" style="margin-top:12px">
         <summary>Wie wird gerechnet?</summary>
-        <p><b>Zeitpunkt:</b> Die Entfernung des Schiffs entlang des Flusses bis zu deinem Spot wird durch seine Geschwindigkeit der letzten Minuten geteilt. Gerechnet wird mit Bug und Heck, nicht mit der AIS-Antenne: Die Bugwellen laufen schräg nach hinten aus und kommen kurz nach dem Bug an, die Heckwelle rollt an, wenn das Heck auf deiner Höhe ist. Bei einem 110-m-Schiff mit 10 km/h liegen dazwischen rund 40 Sekunden.</p>
+        <p><b>Zeitpunkt:</b> Die Entfernung des Schiffs entlang des Flusses bis zur Mülheimer Brücke (Talfahrer) bzw. zum Niehler Hafen (Bergfahrer) wird durch seine Geschwindigkeit der letzten Minuten geteilt. Gerechnet wird mit Bug und Heck, nicht mit der AIS-Antenne. So ergibt sich, wann das Schiff ins Revier kommt und wann es wieder draußen ist.</p>
         <p><b>Wellenhöhe:</b> Verfahren der Bundesanstalt für Wasserbau (BAW, „GBB 2010“). Ein Schiff macht zwei Wellensysteme:</p>
         <p><span class="sw c-heck" style="display:inline-block;width:9px;height:9px;border-radius:2px"></span> <b>Heckwelle (Primärwelle):</b> Das Schiff drückt Wasser zur Seite, neben ihm sinkt der Wasserspiegel ab (Absunk), am Heck schießt er wieder hoch. Gerechnet über das echte Querprofil bei Rhein-km 695 (Inland ENC der WSV): Einflussbreite <code>b_E = 1,6·(L + 1,75·B)</code>, Querschnittsverhältnis <code>n = A/(B·T)</code>, kritische Geschwindigkeit nach Schijf, dann Absunk aus Kontinuität und Bernoulli, Heckwelle <code>≈ C_H · Absunk</code> (C_H 1,3–1,5 je nach Tiefgang zu Wassertiefe). Das ist die lange, schiebende Welle.</p>
-        <p><span class="sw c-sek" style="display:inline-block;width:9px;height:9px;border-radius:2px"></span> <b>Bugwellen (Sekundärwellen):</b> <code>H = A_W · f_cr · (v²/g)^4/3 · u′^−1/3</code>. A_W = 0,25 Motorschiffe, 0,35 leere und bis 0,8 beladene breite Schubverbände; f_cr wächst nahe der kritischen Geschwindigkeit bis 1,7; u′ ist der Abstand Bordwand → Spot, aus der Position der AIS-Antenne im Schiff berechnet.</p>
-        <p>Am Heck überlagern sich beide (Heckwelle + ½ Bugwelle). Am Spot kommt noch das Aufsteilen im flachen Wasser dazu; höher als 0,78 × Wassertiefe wird keine Welle, dann bricht sie. Entscheidend ist die Geschwindigkeit <em>durch das Wasser</em> (Bergfahrer: über Grund + Strömung) und der Tiefgang (aus AIS) – deshalb machen beladene Bergfahrer die besten Wellen.</p>
+        <p><span class="sw c-sek" style="display:inline-block;width:9px;height:9px;border-radius:2px"></span> <b>Bugwellen (Sekundärwellen):</b> <code>H = A_W · f_cr · (v²/g)^4/3 · u′^−1/3</code>. A_W = 0,25 Motorschiffe, 0,35 leere und bis 0,8 beladene breite Schubverbände; f_cr wächst nahe der kritischen Geschwindigkeit bis 1,7; u′ ist der Abstand zur Bordwand, aus der Position der AIS-Antenne im Schiff berechnet.</p>
+        <p>Am Heck überlagern sich beide (Heckwelle + ½ Bugwelle). Im flachen Wasser steilen die Wellen auf; höher als 0,78 × Wassertiefe wird keine Welle, dann bricht sie. Entscheidend ist die Geschwindigkeit <em>durch das Wasser</em> (Bergfahrer: über Grund + Strömung) und der Tiefgang (aus AIS) – deshalb machen beladene Bergfahrer die besten Wellen.</p>
         <p><b>Mitsurfen im Revier:</b> Für jedes Schiff wird an fünf Querprofilen zwischen Mülheimer Brücke und Niehler Hafen gerechnet, wie hoch die Welle 30, 60 und 100 m neben der Bordwand ist, und wie schnell sie gegenüber dem Wasser läuft: die Heckwelle so schnell wie das Schiff durchs Wasser fährt, die schrägen Bugwellen mit etwa 82 % davon. Unter ca. 10 km/h trägt sie einen Pumpfoil kaum – deshalb sind Talfahrer trotz schneller Fahrt über Grund oft schwach. Daraus rechnet die App Punkte von 0 bis 10. Sobald ihr Schiffe bewertet, ersetzen eure Punkte nach und nach die Rechnung: zuerst für ähnliche Schiffe, und für ein Schiff, das ihr schon bewertet habt, zählt vor allem eure Bewertung (★).</p>
         <p><b>Ladung:</b> Tonnen und Auslastung sind Schätzungen aus dem AIS-Tiefgang (Länge × Breite × Eintauchung über leer). Unmögliche Tiefgänge werden verworfen. Das Schiffsgedächtnis merkt sich für jedes Schiff den kleinsten und größten gemeldeten Tiefgang und wird mit jedem Vorbeifahren genauer.</p>
         <p>Das Verfahren ist für Uferbelastung gemacht und an Messungen geeicht, kennt aber euer Revier nicht. Darum zählen eure Bewertungen am Ende mehr als die Rechnung.</p>
@@ -334,7 +325,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.2.2"></script>
+<script src="app.js?v=3.3.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -361,10 +352,10 @@ function countdown(iso) {
 const dirLabel = (d) => d === 'upstream' ? { i: '↑', t: 'Bergfahrt (flussaufwärts)' } : { i: '↓', t: 'Talfahrt (flussabwärts)' };
 
 function renderHeader() {
-  const s = data.spot;
-  $('spotName').textContent = s.name;
-  $('spotMeta').textContent = `Rhein-km ${fmtNum(s.riverKm, 1)} · ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}`;
-  $('spotKm').textContent = fmtNum(s.riverKm, 1);
+  const rv = data.revier;
+  $('spotName').textContent = 'Rheinwelle Köln';
+  $('spotMeta').textContent = `${rv.name} · Rhein-km ${fmtNum(rv.vonKm, 1)}–${fmtNum(rv.bisKm, 1)}`;
+  $('spotKm').textContent = `${fmtNum(rv.vonKm, 1)}–${fmtNum(rv.bisKm, 1)}`;
   const p = data.provider;
   const isDemo = p.id === 'demo';
   const fresh = p.lastMessageAt && Date.now() - Date.parse(p.lastMessageAt) < 120000;
@@ -394,109 +385,6 @@ function splitHtml(v) {
     <span><i class="sw c-sek"></i>Bugwellen <b class="num">${fmtNum(v.secondaryWave_m, 2)} m</b> · ${fmtTime(v.secondaryAt)}</span></div>`;
 }
 
-function renderNext() {
-  const min = Number($('filter').value);
-  const future = data.vessels.filter((x) => Date.parse(x.waveAt) > Date.now() - 30000);
-  const v = future.find((x) => x.ratingLevel >= min);
-  const smallerBefore = v ? future.filter((x) => Date.parse(x.waveAt) < Date.parse(v.waveAt)).length : 0;
-  if (!v) {
-    $('nextBody').innerHTML = `<div class="count">–</div><div class="at">${future.length
-      ? `${future.length} Schiff${future.length > 1 ? 'e' : ''} im Anmarsch, aber keine Welle über deiner Schwelle in den nächsten 90 min.`
-      : 'Gerade kein Schiff im Anmarsch.'}</div>`;
-    return;
-  }
-  const c = countdown(v.waveAt);
-  const d = dirLabel(v.direction);
-  $('nextBody').innerHTML = `
-    <div class="count num" data-cd="${v.waveAt}">${c.big}<small>${c.unit}</small></div>
-    <div class="at num">Welle ca. ${fmtTime(v.waveAt)} Uhr · ± ${Math.max(1, Math.round(v.etaUncertaintySec / 60))} min</div>
-    <div class="ship"><b>${esc(v.name)}</b><span class="dir"><i>${d.i}</i>${d.t}</span></div>
-    <div class="sub" style="color:var(--muted);font-size:.85rem;margin-top:2px">${esc(shipLine(v))} · noch ${fmtNum(v.distanceAlongRiver_m / 1000)} km</div>
-    <div class="wavebig">
-      <div class="h num">~${fmtNum(v.waveHeight_m, 2)} m</div>
-      <div class="meta"><span class="badge lvl${v.ratingLevel}">${v.rating}</span><br>${fmtNum(v.waveRange_m[0], 2)}–${fmtNum(v.waveRange_m[1], 2)} m · Periode ~${fmtNum(v.wavePeriod_s)} s</div>
-    </div>
-    ${splitHtml(v)}
-    ${smallerBefore ? `<div class="at" style="font-size:.8rem;margin-top:10px">Davor ${smallerBefore === 1 ? 'kommt noch 1 kleinere Welle' : `kommen noch ${smallerBefore} kleinere Wellen`}.</div>` : ''}`;
-}
-
-function renderBest() {
-  const v = data.best;
-  if (!v) { $('bestBody').innerHTML = '<span style="color:var(--muted)">Keine Welle in Sicht.</span>'; return; }
-  const d = dirLabel(v.direction);
-  $('bestBody').innerHTML = `
-    <div class="h num">~${fmtNum(v.waveHeight_m, 2)} m <span class="badge lvl${v.ratingLevel}" style="vertical-align:middle">${v.rating}</span></div>
-    <div class="rowline"><span>Schiff</span><span><b>${esc(v.name)}</b></span></div>
-    <div class="rowline"><span>Ankunft Welle</span><span class="num">${fmtTime(v.waveAt)} Uhr (<span data-cd2="${v.waveAt}">${countdown(v.waveAt).big} ${countdown(v.waveAt).unit}</span>)</span></div>
-    <div class="rowline"><span>Richtung</span><span>${d.i} ${d.t.split(' ')[0]}</span></div>
-    <div class="rowline"><span>Fahrt durchs Wasser</span><span class="num">${fmtNum(v.speedThroughWaterKnots)} kn (${fmtNum(v.speedThroughWaterKnots * 1.852)} km/h)</span></div>`;
-}
-
-function renderTimeline() {
-  const el = $('timeline');
-  const horizon = 90 * 60 * 1000;
-  const now = Date.now();
-  const maxH = Math.max(0.5, ...data.vessels.map((v) => v.waveHeight_m));
-  let html = '';
-  for (let m = 0; m <= 90; m += 15) {
-    html += `<div class="tick" style="left:${(m / 90) * 100}%">${m === 0 ? 'jetzt' : '+' + m + ' min'}</div>`;
-  }
-  html += '<div class="axis"></div><div class="now"></div>';
-  for (const v of data.vessels) {
-    const x = (Date.parse(v.waveAt) - now) / horizon;
-    if (x < -0.01 || x > 1) continue;
-    const h = Math.max(6, (v.waveHeight_m / maxH) * 64);
-    html += `<div class="bar" title="${esc(v.name)} · ${fmtTime(v.waveAt)} · ~${fmtNum(v.waveHeight_m, 2)} m" data-mmsi="${v.mmsi}"
-      style="left:${Math.max(0.6, x * 100)}%;height:${h}px;background:${lvlColor(v.ratingLevel)}"></div>`;
-  }
-  el.innerHTML = html;
-  el.querySelectorAll('.bar').forEach((b) => b.onclick = () => { openMmsi = b.dataset.mmsi; renderList(); document.querySelector(`.item[data-mmsi="${openMmsi}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
-}
-
-function renderList() {
-  const min = Number($('filter').value);
-  const items = data.vessels.filter((v) => v.ratingLevel >= min);
-  $('listMeta').textContent = `${items.length} von ${data.vessels.length} Schiffen`;
-  if (!items.length) {
-    $('list').innerHTML = `<div class="empty">${data.vessels.length ? 'Keine Welle über dieser Schwelle in den nächsten 90 Minuten.' : 'Noch keine Schiffe im Anmarsch.'}</div>`;
-    return;
-  }
-  const maxH = 0.6;
-  $('list').innerHTML = items.map((v) => {
-    const c = countdown(v.waveAt);
-    const d = dirLabel(v.direction);
-    return `<div class="item ${openMmsi === v.mmsi ? 'open' : ''}" data-mmsi="${v.mmsi}">
-      <div class="t num">${fmtTime(v.waveAt)}<small data-cd3="${v.waveAt}">${c.past ? 'vorbei' : c.big === 'jetzt' ? 'jetzt' : 'in ' + c.big + ' ' + c.unit}</small></div>
-      <div><div class="name">${esc(v.name)} <span class="dir"><i>${d.i}</i></span></div>
-        <div class="sub">${esc(shipLine(v))} · ${fmtNum(v.distanceAlongRiver_m / 1000)} km entfernt</div></div>
-      <div class="w"><b class="num">${fmtNum(v.waveHeight_m, 2)} m</b>
-        <div class="meter"><i style="width:${Math.min(100, (v.waveHeight_m / maxH) * 100)}%;background:${lvlColor(v.ratingLevel)}"></i></div>
-        <span class="badge lvl${v.ratingLevel}">${v.rating}</span></div>
-      <div class="details"><dl>
-        <div><dt>Bug auf deiner Höhe</dt><dd class="num">${fmtTime(v.passAt)} Uhr</dd></div>
-        <div><dt>Bugwellen</dt><dd class="num">${fmtTime(v.secondaryAt)} · ${fmtNum(v.secondaryWave_m, 2)} m · ${fmtNum(v.secondaryPeriod_s)} s</dd></div>
-        <div><dt>Heckwelle</dt><dd class="num">${fmtTime(v.heckAt)} · ${fmtNum(v.heckWave_m, 2)} m · ${fmtNum(v.heckPeriod_s)} s</dd></div>
-        <div><dt>Wellenlänge Heckwelle</dt><dd class="num">~${v.heckWavelength_m} m</dd></div>
-        <div><dt>Fahrt über Grund</dt><dd class="num">${fmtNum(v.sogKnots)} kn · ${fmtNum(v.sogKnots * 1.852)} km/h</dd></div>
-        <div><dt>Fahrt durchs Wasser</dt><dd class="num">${fmtNum(v.speedThroughWaterKnots * 1.852)} km/h</dd></div>
-        <div><dt>Kritische Geschw.</dt><dd class="num">${fmtNum(v.physics.vKrit_kmh)} km/h · ${Math.round(v.physics.critRatio * 100)} %${v.physics.speedCapped ? ' (begrenzt)' : ''}</dd></div>
-        <div><dt>Beladung</dt><dd>${v.loadKnown ? `${v.loadClass} (${Math.round(v.loadRatio * 100)} %)` : v.loadClass === '–' ? '–' : 'unbekannt'}</dd></div>
-        <div><dt>Tiefgang gerechnet</dt><dd class="num">${fmtNum(v.physics.draughtUsed_m)} m${v.physics.draughtAssumed ? ' (angenommen)' : ''}</dd></div>
-        <div><dt>Abstand Bordwand–Spot</dt><dd class="num">~${v.lateralDistance_m} m</dd></div>
-        <div><dt>Fährt bei</dt><dd class="num">${v.shipOffset_m > 0 ? v.shipOffset_m + ' m rechts' : -v.shipOffset_m + ' m links'} der Achse</dd></div>
-        <div><dt>Absunk am Schiff</dt><dd class="num">${fmtNum(v.physics.drawdownShip_m * 100, 0)} cm · Rückstrom ${fmtNum(v.physics.returnCurrent_ms)} m/s</dd></div>
-        <div><dt>Querschnitt n = A/A_M</dt><dd class="num">${fmtNum(v.physics.n)} · b_E ${v.physics.influenceWidth_m} m</dd></div>
-        <div><dt>Beiwerte</dt><dd class="num">A_W ${fmtNum(v.physics.aw, 2)} · f_cr ${fmtNum(v.physics.fcr, 2)} · C_H ${fmtNum(v.physics.cH, 2)}</dd></div>
-        <div><dt>Position bei</dt><dd class="num">Rhein-km ${fmtNum(v.riverKm, 1)}</dd></div>
-        <div><dt>Ziel</dt><dd>${esc(v.destination ?? '–')}</dd></div>
-        <div><dt>MMSI</dt><dd class="num">${v.mmsi}</dd></div>
-        <div><dt>Verlässlichkeit</dt><dd>${v.confidence}${v.broken ? ' · bricht am Spot' : ''}</dd></div>
-      </dl></div>
-    </div>`;
-  }).join('');
-  $('list').querySelectorAll('.item').forEach((el) => el.onclick = () => { openMmsi = openMmsi === el.dataset.mmsi ? null : el.dataset.mmsi; renderList(); });
-}
-
 function renderStats() {
   const g = data.gauge;
   $('gaugeTime').textContent = g.measuredAt ? `Pegel Köln, ${fmtTime(g.measuredAt)} Uhr` : g.source;
@@ -506,7 +394,6 @@ function renderStats() {
     st('Abfluss', g.dischargeM3s != null ? Math.round(g.dischargeM3s).toLocaleString('de-DE') : '–', 'm³/s') +
     st('Strömung (geschätzt)', fmtNum(g.current_kmh), 'km/h') +
     st('Tiefe Fahrrinne', fmtNum(g.depth_m), 'm (Mitte)') +
-    st('Tiefe an deinem Spot', fmtNum(g.spotDepth_m), 'm') +
     st('Wassertemperatur', g.waterTempC != null ? fmtNum(g.waterTempC) : '–', '°C') +
     st('Schiffe empfangen', data.allPositions.length, `${data.provider.messages.toLocaleString('de-DE')} Meldungen`) +
     st('Flussbreite', g.width_m, `m · Ø ${fmtNum(g.meanDepth_m)} m tief`);
@@ -514,10 +401,8 @@ function renderStats() {
 
 
 
-// ---------------- Modus: Mitsurfen im Revier / Welle am Spot
-let mode = 'revier';
-try { mode = localStorage.getItem('rw-mode') || 'revier'; } catch {}
-document.querySelectorAll('.modes button').forEach((b) => b.onclick = () => { mode = b.dataset.mode; try { localStorage.setItem('rw-mode', mode); } catch {} renderAll(); });
+// ---------------- Revier-Ansicht
+const mode = 'revier'; // es gibt nur noch die Revier-Ansicht
 const rideFilterOptions = '<option value="0">alle Schiffe</option><option value="3">ab 3 Punkten</option><option value="5">ab 5 Punkten</option><option value="7">ab 7 Punkten</option>';
 const ptsLevel = (p) => (p >= 8 ? 4 : p >= 6 ? 3 : p >= 4 ? 2 : p >= 2 ? 1 : 0);
 function ptsBadge(v, style = '') {
@@ -529,7 +414,6 @@ function ptsBasis(v) {
   const p = v.points;
   return p.basis === 'dieses Schiff' ? `★ von euch ${p.shipN}× bewertet, Ø ${fmtNum(p.shipAvg)}` : p.basis === 'ähnliche Schiffe' ? `geschätzt aus ${p.categoryN} Bewertungen ähnlicher Schiffe` : 'geschätzt aus der Rechnung – noch nicht bewertet';
 }
-const spotFilterOptions = '<option value="0">alle Wellen</option><option value="2">ab „brauchbar“</option><option value="3">ab „gut“</option>';
 
 function revierTime(v) {
   const now = Date.now();
@@ -639,22 +523,18 @@ function renderListRevier() {
 }
 
 function renderAll() {
-  const rv = mode === 'revier' && data.revier;
-  document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === (rv ? 'revier' : 'spot')));
   const f = $('filter'), cur = f.value;
-  const opts = rv ? rideFilterOptions : spotFilterOptions;
-  if (f.dataset.mode !== (rv ? 'r' : 's')) {
-    f.innerHTML = opts;
-    f.value = [...f.options].some((o) => o.value === cur) ? cur : rv ? '5' : '2';
-    f.dataset.mode = rv ? 'r' : 's';
+  if (f.dataset.mode !== 'r') {
+    f.innerHTML = rideFilterOptions;
+    f.value = [...f.options].some((o) => o.value === cur) ? cur : '5';
+    f.dataset.mode = 'r';
   }
-  $('nextTitle').textContent = rv ? `Nächste surfbare Welle · ${data.revier.name}` : 'Nächste passende Welle an deinem Spot';
-  $('bestTitle').textContent = rv ? 'Beste Welle der nächsten 90 min' : 'Größte Welle der nächsten 90 min';
-  $('tlHint').textContent = rv ? 'Balken = Einfahrt ins Revier, Linie = Zeit im Revier' : 'Balkenhöhe = geschätzte Wellenhöhe';
+  $('nextTitle').textContent = `Nächste surfbare Welle · ${data.revier.name}`;
+  $('bestTitle').textContent = 'Beste Welle der nächsten 90 min';
+  $('tlHint').textContent = 'Balken = Einfahrt ins Revier, Linie = Zeit im Revier';
   const onlyUp = data.directions && data.directions.length === 1 && data.directions[0] === 'upstream';
-  $('listTitle').textContent = (rv ? 'Schiffe durchs Revier' : 'Anrollende Schiffe') + (onlyUp ? ' · nur Bergfahrer' : '');
-  if (rv) { renderNextRevier(); renderBestRevier(); renderTimelineRevier(); renderListRevier(); }
-  else { renderNext(); renderBest(); renderTimeline(); renderList(); }
+  $('listTitle').textContent = 'Schiffe durchs Revier' + (onlyUp ? ' · nur Bergfahrer' : '');
+  renderNextRevier(); renderBestRevier(); renderTimelineRevier(); renderListRevier();
   renderLog();
 }
 
@@ -698,16 +578,6 @@ if (window.RHEINWELLE_STATIC) {
 }
 
 // ---------------- Spot & Querprofil
-function renderSpot() {
-  const sp = data.spot;
-  const side = sp.offsetFromAxis_m > 0 ? `${sp.offsetFromAxis_m} m rechts (Stammheimer Seite)` : sp.offsetFromAxis_m < 0 ? `${-sp.offsetFromAxis_m} m links (Niehler Seite)` : 'auf der Flussachse';
-  let warn = '';
-  if (mode === 'revier') warn = '';
-  else if (sp.inFairway) warn = `<div class="banner err" style="margin-top:8px">Dein Spot liegt mitten in der Fahrrinne. Dort fahren die Schiffe – und die Wellenhöhe hängt stark vom Abstand ab. Setz den Spot dorthin, wo du wirklich fährst (Button oben, dann auf die Karte tippen).</div>`;
-  else if (sp.zone === 'an Land') warn = `<div class="banner err" style="margin-top:8px">Der Spot liegt laut Querprofil an Land.</div>`;
-  $('spotBox').innerHTML = `Spot: <b>${esc(sp.zone || '–')}</b> · ${side} der Flussachse · Wassertiefe jetzt <b class="num">${fmtNum(sp.depth_m)} m</b>${warn}`;
-}
-
 let profileData = null;
 async function loadProfile() {
   try { profileData = await (await fetch('/api/profil', { cache: 'no-store' })).json(); } catch { profileData = null; }
@@ -726,14 +596,13 @@ function renderProfile() {
   const glw = (profileData.gaugeCm - 139) / 100;
   const fw = profileData.fairway;
   let ships = '';
-  for (const v of data.vessels.slice(0, 6)) {
+  for (const v of data.revierVessels.slice(0, 6)) {
     const x = X(Math.max(x0, Math.min(x1, v.shipOffset_m)));
-    ships += `<path d="M${x - 7} ${top - 2} L${x + 7} ${top - 2} L${x + 4} ${top + 5} L${x - 4} ${top + 5}Z" fill="${lvlColor(v.ratingLevel)}" opacity=".9"><title>${esc(v.name)} – ${v.shipOffset_m} m</title></path>`;
+    ships += `<path d="M${x - 7} ${top - 2} L${x + 7} ${top - 2} L${x + 4} ${top + 5} L${x - 4} ${top + 5}Z" fill="${lvlColor(ptsLevel(v.points.points))}" opacity=".9"><title>${esc(v.name)} – ${v.shipOffset_m} m</title></path>`;
   }
-  const sx = X(profileData.spotOffset);
   const ticks = [-200, -100, 0, 100].map((o) => `<text x="${X(o)}" y="${H - 8}" fill="#8fb0ad" font-size="10" text-anchor="middle">${o > 0 ? '+' : ''}${o} m</text>`).join('');
   const dTicks = [1, 2, 3, 4].filter((d) => d < maxD).map((d) => `<text x="${padL - 5}" y="${Y(d) + 3}" fill="#8fb0ad" font-size="10" text-anchor="end">${d} m</text><line x1="${padL}" x2="${W - padR}" y1="${Y(d)}" y2="${Y(d)}" stroke="#22444d" stroke-width=".6"/>`).join('');
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Querprofil des Rheins am Spot">
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Querprofil des Rheins im Revier">
     ${dTicks}
     <rect x="${X(fw.von_m)}" y="${top}" width="${X(fw.bis_m) - X(fw.von_m)}" height="${H - top - bottom}" fill="#7fd8c9" opacity=".06"/>
     <polygon points="${X(P[0].offset)},${Y(0)} ${bed} ${X(P[P.length - 1].offset)},${Y(0)}" fill="#1d5a6a" opacity=".75"/>
@@ -742,8 +611,6 @@ function renderProfile() {
     ${glw > 0.05 ? `<line x1="${X(P[0].offset)}" x2="${X(P[P.length - 1].offset)}" y1="${Y(glw)}" y2="${Y(glw)}" stroke="#7fd8c9" stroke-dasharray="3 4" stroke-width=".8" opacity=".6"/><text x="${W - padR}" y="${Y(glw) - 3}" fill="#7fd8c9" font-size="9" text-anchor="end" opacity=".8">GlW</text>` : ''}
     <text x="${(X(fw.von_m) + X(fw.bis_m)) / 2}" y="${H - bottom - 6}" fill="#7fd8c9" font-size="10" text-anchor="middle" opacity=".7">Fahrrinne</text>
     ${ships}
-    <line x1="${sx}" x2="${sx}" y1="${top - 12}" y2="${H - bottom}" stroke="#f2c46d" stroke-width="1.5" stroke-dasharray="2 3"/>
-    <circle cx="${sx}" cy="${top - 12}" r="5" fill="#f2c46d" stroke="#0b1d26" stroke-width="2"/>
     <text x="${padL}" y="11" fill="#8fb0ad" font-size="10">← Niehl</text>
     <text x="${W - padR}" y="11" fill="#8fb0ad" font-size="10" text-anchor="end">Stammheim →</text>
     <text x="${(padL + W - padR) / 2}" y="11" fill="#8fb0ad" font-size="10" text-anchor="middle">Querprofil km 695 · Blick flussabwärts · Pegel ${profileData.gaugeCm} cm</text>
@@ -873,37 +740,11 @@ async function loadRateTable() {
   });
 }
 
-// ---------------- Spot setzen
-let picking = false, pickMarker = null;
-$('pickBtn').onclick = () => {
-  if (!map) return;
-  picking = !picking;
-  $('map').classList.toggle('picking', picking);
-  $('pickBtn').classList.toggle('on', picking);
-  $('pickHint').textContent = picking ? 'Tipp auf der Karte auf die Stelle, an der du fährst.' : '';
-  if (picking && map.getZoom() < 15) map.setView([data.spot.lat, data.spot.lon], 16);
-  if (!picking && pickMarker) { map.removeLayer(pickMarker); pickMarker = null; }
-};
-function onMapPick(e) {
-  if (!picking) return;
-  if (pickMarker) map.removeLayer(pickMarker);
-  pickMarker = L.circleMarker(e.latlng, { radius: 9, color: '#f2c46d', weight: 3, fillOpacity: 0 }).addTo(map);
-  $('pickHint').innerHTML = `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)} <button type="button" id="pickOk">Übernehmen</button> <button type="button" id="pickNo">Abbrechen</button>`;
-  $('pickNo').onclick = () => $('pickBtn').onclick();
-  $('pickOk').onclick = async () => {
-    const r = await fetch('/api/spot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lat: e.latlng.lat, lon: e.latlng.lng }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { $('pickHint').textContent = j.error || 'Fehler'; return; }
-    $('pickBtn').onclick();
-    await load(); await loadProfile();
-    spotMarker.setLatLng([data.spot.lat, data.spot.lon]);
-  };
-}
-
 // ---------------- Karte
-let map, riverLayer, spotMarker, shipLayer;
+let map, riverLayer, shipLayer;
 async function initMap() {
-  map = L.map('map', { zoomControl: true, attributionControl: true }).setView([data.spot.lat, data.spot.lon], 13);
+  const mid = data.revier.line[Math.floor(data.revier.line.length / 2)];
+  map = L.map('map', { zoomControl: true, attributionControl: true }).setView(mid, 13);
   // OpenStreetMap-Karte, per CSS-Filter abgedunkelt (CARTO verlangt außerhalb von localhost einen API-Schlüssel)
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, className: 'dark-tiles',
@@ -919,12 +760,9 @@ async function initMap() {
     ends.forEach((p, i) => L.circleMarker(p, { radius: 4, color: '#f2c46d', weight: 2, fillOpacity: 0, interactive: false }).addTo(map)
       .bindTooltip(i === 0 ? `Mülheimer Brücke · km ${fmtNum(data.revier.vonKm, 1)}` : `Niehler Hafen · km ${fmtNum(data.revier.bisKm, 1)}`, { permanent: false }));
   }
-  spotMarker = L.circleMarker([data.spot.lat, data.spot.lon], { radius: 9, color: '#0b1d26', weight: 3, fillColor: '#f2c46d', fillOpacity: 1, interactive: false })
-    .addTo(map);
   shipLayer = L.layerGroup().addTo(map);
-  map.on('click', onMapPick);
   // Ausschnitt: Spot plus die nächsten anrollenden Schiffe
-  const pts = mode === 'revier' && data.revier?.line ? [...data.revier.line, ...data.revierVessels.slice(0, 2).map((v) => [v.lat, v.lon])] : [[data.spot.lat, data.spot.lon], ...data.vessels.slice(0, 4).map((v) => [v.lat, v.lon])];
+  const pts = [...data.revier.line, ...data.revierVessels.slice(0, 2).map((v) => [v.lat, v.lon])];
   if (pts.length > 1) map.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
 }
 function shipIcon(color, cog, size = 26) {
@@ -937,15 +775,14 @@ function shipIcon(color, cog, size = 26) {
 function renderMap() {
   if (!map) return;
   shipLayer.clearLayers();
-  const rvMode = mode === 'revier' && data.revier;
-  const forecast = new Map((rvMode ? data.revierVessels : data.vessels).map((v) => [v.mmsi, v]));
+  const forecast = new Map(data.revierVessels.map((v) => [v.mmsi, v]));
   for (const p of data.allPositions) {
     const v = forecast.get(p.mmsi);
-    const lvl = v ? (rvMode ? ptsLevel(v.points.points) : v.ratingLevel) : 0;
+    const lvl = v ? ptsLevel(v.points.points) : 0;
     const color = v ? lvlColor(lvl) : '#4b6a70';
     const m = L.marker([p.lat, p.lon], { icon: shipIcon(color, p.cog, v ? 26 : 18), zIndexOffset: v ? 1000 : 0 });
-    m.bindTooltip(v ? (rvMode ? `<b>${esc(v.name)}</b><br>Revier ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} · ${v.points.points}/10 · ~${fmtNum(v.wake.heights[0].h, 2)} m` : `<b>${esc(v.name)}</b><br>Welle ${fmtTime(v.waveAt)} · ~${fmtNum(v.waveHeight_m, 2)} m`) : esc(p.name ?? 'MMSI ' + p.mmsi));
-    m.on('click', () => { if (v) { openMmsi = v.mmsi; rvMode ? renderListRevier() : renderList(); document.querySelector(`.item[data-mmsi="${v.mmsi}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
+    m.bindTooltip(v ? `<b>${esc(v.name)}</b><br>Revier ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} · ${v.points.points}/10 · ~${fmtNum(v.wake.heights[0].h, 2)} m` : esc(p.name ?? 'MMSI ' + p.mmsi));
+    m.on('click', () => { if (v) { openMmsi = v.mmsi; renderListRevier(); document.querySelector(`.item[data-mmsi="${v.mmsi}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
     shipLayer.addLayer(m);
   }
 }
@@ -966,24 +803,12 @@ $('notifyBtn').onclick = async () => {
 function alertText(t) { $('banner').insertAdjacentHTML('afterbegin', `<div class="banner">${esc(t)}</div>`); }
 function checkNotify() {
   if (!notifyOn || !data || !window.Notification || Notification.permission !== 'granted') return;
-  const min = Math.max(2, Number($('filter').value));
-  if (mode === 'revier' && data.revier) {
-    for (const v of data.revierVessels) {
-      const s = (Date.parse(v.revier.entryAt) - Date.now()) / 1000;
-      if (v.points.points >= Math.max(5, Number($('filter').value)) && s > 0 && s < 600 && !notified.has('r' + v.mmsi)) {
-        notified.add('r' + v.mmsi);
-        new Notification(`${v.points.points}/10: ${v.name} in ${Math.round(s / 60)} min im Revier`, { body: `~${fmtNum(v.wake.heights[0].h, 2)} m bei ${v.wake.heights[0].d} m · Welle ${fmtNum(v.wake.heckSpeed_kmh)} km/h · ${dirLabel(v.direction).t}`, tag: 'r' + v.mmsi });
-        navigator.vibrate?.([200, 100, 200]);
-      }
-    }
-    return;
-  }
-  for (const v of data.vessels) {
-    const s = (Date.parse(v.waveAt) - Date.now()) / 1000;
-    const key = v.mmsi + v.waveAt.slice(0, 15);
-    if (v.ratingLevel >= min && s > 0 && s < 600 && !notified.has(v.mmsi)) {
-      notified.add(v.mmsi);
-      new Notification(`Welle in ${Math.round(s / 60)} min: ~${fmtNum(v.waveHeight_m, 2)} m`, { body: `${v.name} · ${dirLabel(v.direction).t} · ${fmtTime(v.waveAt)} Uhr`, tag: key });
+  const min = Math.max(5, Number($('filter').value));
+  for (const v of data.revierVessels) {
+    const s = (Date.parse(v.revier.entryAt) - Date.now()) / 1000;
+    if (v.points.points >= min && s > 0 && s < 600 && !notified.has('r' + v.mmsi)) {
+      notified.add('r' + v.mmsi);
+      new Notification(`${v.points.points}/10: ${v.name} in ${Math.round(s / 60)} min im Revier`, { body: `~${fmtNum(v.wake.heights[0].h, 2)} m bei ${v.wake.heights[0].d} m · Welle ${fmtNum(v.wake.heckSpeed_kmh)} km/h · ${dirLabel(v.direction).t}`, tag: 'r' + v.mmsi });
       navigator.vibrate?.([200, 100, 200]);
     }
   }
@@ -995,7 +820,7 @@ async function load() {
   try {
     const res = await fetch('/api/board', { cache: 'no-store' });
     data = await res.json();
-    renderHeader(); renderAll(); renderStats(); renderSpot();
+    renderHeader(); renderAll(); renderStats();
     if (!profileData || profileData.gaugeCm !== data.gauge.gaugeCm) await loadProfile(); else renderProfile();
     checkNotify();
     if (typeof L === 'undefined') {
