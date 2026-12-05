@@ -1,0 +1,22 @@
+{
+  "name": "rheinwelle-niehl",
+  "version": "3.0.0",
+  "description": "Vorhersage von Schiffswellen (Höhe und Zeitpunkt) für einen Spot am Rhein",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "demo": "AIS_PROVIDER=demo node server.js",
+    "openwaters": "AIS_PROVIDER=openwaters node server.js",
+    "empfaenger": "AIS_PROVIDER=udp node server.js",
+    "test": "node --test",
+    "build:web": "node tools/build-web.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

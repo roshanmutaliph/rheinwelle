@@ -1,0 +1,131 @@
+{
+  "spot": {
+    "name": "Rheinwelle Niehl/Stammheim",
+    "lat": 50.985243,
+    "lon": 6.977217
+  },
+  "provider": "openwaters",
+  "providers": {
+    "openwaters": {
+      "token": "",
+      "boxHalfSizeDeg": 0.2
+    },
+    "demo": {
+      "initialShips": 14,
+      "avgMinutesBetweenShips": 5
+    },
+    "udp": {
+      "port": 10110
+    },
+    "tcp": {
+      "host": "127.0.0.1",
+      "port": 10110
+    },
+    "aisstream": {
+      "apiKey": "",
+      "boxHalfSizeDeg": 0.18
+    }
+  },
+  "server": {
+    "port": 8080
+  },
+  "gauge": {
+    "stationUuid": "a6ee8177-107b-47dd-bcfd-30960ccc6e9c",
+    "refreshMinutes": 10,
+    "fallback": {
+      "gaugeCm": 174,
+      "dischargeM3s": 1140,
+      "waterTempC": 5.5
+    }
+  },
+  "river": {
+    "file": "data/rhein.json",
+    "kmAnchor": {
+      "refLat": 50.936949,
+      "refLon": 6.9633,
+      "refKm": 688.0
+    },
+    "profilesFile": "data/querprofile.json"
+  },
+  "model": {
+    "calibration": 1.0,
+    "glwCm": 139,
+    "channelFactor": 1.15,
+    "minPassingDistance_m": 20,
+    "draughtEmpty_m": 1.3,
+    "draughtLoaded_m": 3.2,
+    "convoyMinLength_m": 140,
+    "minSpeedKnots": 1.0,
+    "maxOffsetFromAxis_m": 260,
+    "staleAfterSec": 600,
+    "horizonMin": 90,
+    "keepAfterPass_m": 400,
+    "etaUncertaintyFraction": 0.08,
+    "ratings": [
+      {
+        "minHeight_m": 0.45,
+        "level": 4,
+        "label": "sehr gut"
+      },
+      {
+        "minHeight_m": 0.3,
+        "level": 3,
+        "label": "gut"
+      },
+      {
+        "minHeight_m": 0.18,
+        "level": 2,
+        "label": "brauchbar"
+      },
+      {
+        "minHeight_m": 0.08,
+        "level": 1,
+        "label": "klein"
+      },
+      {
+        "minHeight_m": 0,
+        "level": 0,
+        "label": "kaum Welle"
+      }
+    ],
+    "draughtEmptyConvoy_m": 1.4,
+    "maxCritRatio": 0.97,
+    "defaultSigma": 0.45,
+    "draughtLoadedConvoy_m": 3.6
+  },
+  "logbook": {
+    "file": "data/logbuch.json",
+    "priorWeight": 5,
+    "maxAgeDays": 730
+  },
+  "settingsFile": "data/einstellungen.json",
+  "shipMemory": {
+    "file": "data/schiffe.json",
+    "minDraught_m": 0.8,
+    "maxDraught_m": 4.5
+  },
+  "wake": {
+    "distances_m": [
+      20,
+      30,
+      40,
+      60,
+      80,
+      100,
+      150
+    ],
+    "showDistances_m": [
+      30,
+      60,
+      100
+    ],
+    "minDistance_m": 30,
+    "foilMinSpeed_kmh": 10,
+    "foilGoodSpeed_kmh": 13,
+    "minHeight_m": 0.12,
+    "goodHeight_m": 0.3
+  },
+  "directions": [
+    "upstream"
+  ]
+}

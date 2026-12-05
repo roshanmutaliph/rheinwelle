@@ -1,0 +1,314 @@
+{
+ "quelle": "Inland ENC der WSV (WMS via.bund.de/wsv/ienc/wms, GetFeatureInfo im 5–20-m-Raster quer zum Fluss), ausgewertet Dezember 2026. Uferlinien, Fahrrinne und Tiefenzonen gemessen; Tiefen innerhalb der Zonen schematisiert.",
+ "bezug": "offset_m = Abstand zur Flussachse in Metern, positiv = rechtes Ufer in Fließrichtung (Stammheim), negativ = linkes Ufer (Niehl). depthAtGlW_m = Wassertiefe beim Gleichwertigen Wasserstand (GlW Köln 139 cm). Bei anderem Pegel wird die Differenz zum GlW auf jede Tiefe addiert.",
+ "glwCm": 139,
+ "revier": {
+  "name": "Mülheimer Brücke – Niehler Hafen",
+  "vonKm": 691.9,
+  "bisKm": 695.8
+ },
+ "profile": [
+  {
+   "riverKm": 692.6,
+   "name": "Rhein-km 692,6",
+   "punkte": [
+    {
+     "offset_m": -195,
+     "depthAtGlW_m": 0.0,
+     "zone": "Ufer Riehl"
+    },
+    {
+     "offset_m": -180,
+     "depthAtGlW_m": 1.2,
+     "zone": "Ufer Riehl"
+    },
+    {
+     "offset_m": -55,
+     "depthAtGlW_m": 2.5,
+     "zone": "Fahrrinnenrand links"
+    },
+    {
+     "offset_m": -35,
+     "depthAtGlW_m": 3.3,
+     "zone": "Fahrrinne"
+    },
+    {
+     "offset_m": 20,
+     "depthAtGlW_m": 3.6,
+     "zone": "Fahrrinne (Mitte)"
+    },
+    {
+     "offset_m": 75,
+     "depthAtGlW_m": 3.3,
+     "zone": "Fahrrinne"
+    },
+    {
+     "offset_m": 95,
+     "depthAtGlW_m": 2.5,
+     "zone": "Fahrrinnenrand rechts"
+    },
+    {
+     "offset_m": 140,
+     "depthAtGlW_m": 1.2,
+     "zone": "Ufer Mülheim"
+    },
+    {
+     "offset_m": 155,
+     "depthAtGlW_m": 0.0,
+     "zone": "Ufer Mülheim"
+    }
+   ],
+   "fahrrinne": {
+    "von_m": -55,
+    "bis_m": 95,
+    "mindesttiefeBeiGlW_m": 2.5
+   },
+   "hinweise": [
+    "Rechts (Mülheimer Seite) etwa +100 bis +150 m: Gebiet mit Schifffahrtsbeschränkungen, Uferbauwerk bei +150 m.",
+    "Mülheimer Brücke bei km 691,9."
+   ]
+  },
+  {
+   "riverKm": 693.3,
+   "name": "Rhein-km 693,3",
+   "punkte": [
+    {
+     "offset_m": -205,
+     "depthAtGlW_m": 0.0,
+     "zone": "Ufer Riehl/Niehl"
+    },
+    {
+     "offset_m": -190,
+     "depthAtGlW_m": 1.2,
+     "zone": "Ufer Riehl/Niehl"
+    },
+    {
+     "offset_m": -35,
+     "depthAtGlW_m": 2.5,
+     "zone": "Fahrrinnenrand links"
+    },
+    {
+     "offset_m": -15,
+     "depthAtGlW_m": 3.3,
+     "zone": "Fahrrinne"
+    },
+    {
+     "offset_m": 40,
+     "depthAtGlW_m": 3.6,
+     "zone": "Fahrrinne (Mitte)"
+    },
+    {
+     "offset_m": 95,
+     "depthAtGlW_m": 3.3,
+     "zone": "Fahrrinne"
+    },
+    {
+     "offset_m": 115,
+     "depthAtGlW_m": 2.5,
+     "zone": "Fahrrinnenrand rechts"
+    },
+    {
+     "offset_m": 160,
+     "depthAtGlW_m": 1.2,
+     "zone": "Ufer Mülheim/Stammheim"
+    },
+    {
+     "offset_m": 175,
+     "depthAtGlW_m": 0.0,
+     "zone": "Ufer Mülheim/Stammheim"
+    }
+   ],
+   "fahrrinne": {
+    "von_m": -35,
+    "bis_m": 115,
+    "mindesttiefeBeiGlW_m": 2.5
+   },
+   "hinweise": []
+  },
+  {
+   "riverKm": 694.0,
+   "name": "Rhein-km 694,0",
+   "punkte": [
+    {
+     "offset_m": -175,
+     "depthAtGlW_m": 0.0,
+     "zone": "Ufer Niehl"
+    },
+    {
+     "offset_m": -160,
+     "depthAtGlW_m": 1.2,
+     "zone": "Ufer Niehl"
+    },
+    {
+     "offset_m": -45,
+     "depthAtGlW_m": 2.5,
+     "zone": "Fahrrinnenrand links"
+    },
+    {
+     "offset_m": -25,
+     "depthAtGlW_m": 3.3,
+     "zone": "Fahrrinne"
+    },
+    {
+     "offset_m": 30,
+     "depthAtGlW_m": 3.6,
+     "zone": "Fahrrinne (Mitte)"
+    },
+    {
+     "offset_m": 85,
+     "depthAtGlW_m": 3.3,
+     "zone": "Fahrrinne"
+    },
+    {
+     "offset_m": 105,
+     "depthAtGlW_m": 2.5,
+     "zone": "Fahrrinnenrand rechts"
+    },
+    {
+     "offset_m": 150,
+     "depthAtGlW_m": 1.2,
+     "zone": "Ufer Stammheim"
+    },
+    {
+     "offset_m": 165,
+     "depthAtGlW_m": 0.0,
+     "zone": "Ufer Stammheim"
+    }
+   ],
+   "fahrrinne": {
+    "von_m": -45,
+    "bis_m": 105,
+    "mindesttiefeBeiGlW_m": 2.5
+   },
+   "hinweise": []
+  },
+  {
+   "riverKm": 694.7,
+   "name": "Rhein-km 694,7",
+   "punkte": [
+    {
+     "offset_m": -185,
+     "depthAtGlW_m": 0.0,
+     "zone": "Ufer Niehl"
+    },
+    {
+     "offset_m": -170,
+     "depthAtGlW_m": 1.2,
+     "zone": "Ufer Niehl"
+    },
+    {
+     "offset_m": -55,
+     "depthAtGlW_m": 2.5,
+     "zone": "Fahrrinnenrand links"
+    },
+    {
+     "offset_m": -35,
+     "depthAtGlW_m": 3.3,
+     "zone": "Fahrrinne"
+    },
+    {
+     "offset_m": 20,
+     "depthAtGlW_m": 3.6,
+     "zone": "Fahrrinne (Mitte)"
+    },
+    {
+     "offset_m": 75,
+     "depthAtGlW_m": 3.3,
+     "zone": "Fahrrinne"
+    },
+    {
+     "offset_m": 95,
+     "depthAtGlW_m": 2.5,
+     "zone": "Fahrrinnenrand rechts"
+    },
+    {
+     "offset_m": 160,
+     "depthAtGlW_m": 1.2,
+     "zone": "Ufer Stammheim"
+    },
+    {
+     "offset_m": 175,
+     "depthAtGlW_m": 0.0,
+     "zone": "Ufer Stammheim"
+    }
+   ],
+   "fahrrinne": {
+    "von_m": -55,
+    "bis_m": 95,
+    "mindesttiefeBeiGlW_m": 2.5
+   },
+   "hinweise": []
+  },
+  {
+   "riverKm": 695.17,
+   "name": "Rhein-km 695,2 (Köln-Niehl / Köln-Stammheim)",
+   "punkte": [
+    {
+     "offset_m": -200,
+     "depthAtGlW_m": 0.0,
+     "zone": "Ufer Niehl"
+    },
+    {
+     "offset_m": -185,
+     "depthAtGlW_m": 1.4,
+     "zone": "Liegestelle Köln-Niehl"
+    },
+    {
+     "offset_m": -120,
+     "depthAtGlW_m": 2.2,
+     "zone": "Liegestelle Köln-Niehl (Ende)"
+    },
+    {
+     "offset_m": -70,
+     "depthAtGlW_m": 2.5,
+     "zone": "Fahrrinnenrand links"
+    },
+    {
+     "offset_m": -50,
+     "depthAtGlW_m": 3.3,
+     "zone": "Fahrrinne"
+    },
+    {
+     "offset_m": 0,
+     "depthAtGlW_m": 3.6,
+     "zone": "Fahrrinne (Mitte)"
+    },
+    {
+     "offset_m": 60,
+     "depthAtGlW_m": 3.3,
+     "zone": "Fahrrinne"
+    },
+    {
+     "offset_m": 79,
+     "depthAtGlW_m": 2.5,
+     "zone": "Fahrrinnenrand rechts"
+    },
+    {
+     "offset_m": 120,
+     "depthAtGlW_m": 1.6,
+     "zone": "Naturschutzgebiet, Ankerverbot"
+    },
+    {
+     "offset_m": 150,
+     "depthAtGlW_m": 0.8,
+     "zone": "Naturschutzgebiet, flaches Ufer"
+    },
+    {
+     "offset_m": 164,
+     "depthAtGlW_m": 0.0,
+     "zone": "Ufer Stammheim"
+    }
+   ],
+   "fahrrinne": {
+    "von_m": -70,
+    "bis_m": 79,
+    "mindesttiefeBeiGlW_m": 2.5
+   },
+   "hinweise": [
+    "Linkes Ufer (Niehl): Liegestelle Köln-Niehl etwa -200 bis -120 m – dort liegen Schiffe fest, nicht dort fahren.",
+    "Rechtes Ufer (Stammheim): Naturschutzgebiet mit Ankerverbot und Anlegebeschränkung etwa +20 bis +160 m.",
+    "Keine Buhnen im Querschnitt gefunden (20-m-Raster)."
+   ]
+  }
+ ]
+}
