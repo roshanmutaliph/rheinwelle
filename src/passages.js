@@ -100,7 +100,7 @@ export class Passages {
    * Vorbeifahrten der letzten 48 h bei Open Waters nachschlagen.
    * Höchstens maxTracks Spuren pro Durchgang (Open Waters erlaubt 120 Abrufe pro Minute).
    */
-  loadHistory({ maxTracks = 40, directions = ['upstream'] } = {}) {
+  loadHistory({ maxTracks = 80, directions = ['upstream'] } = {}) {
     if (this.loading) return this.loading;
     this.status = { running: true, checked: 0, total: 0, found: 0, finishedAt: null, error: null };
     this.loading = (async () => {
@@ -133,7 +133,7 @@ export class Passages {
             this.checked[v.mmsi] = Date.now();
           } catch { /* einzelne Spur übergehen */ }
           this.status.checked++;
-          await sleep(400);
+          await sleep(450);
         }
         this.save();
       } catch (e) {
