@@ -309,7 +309,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.1.0"></script>
+<script src="app.js?v=3.1.1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -344,10 +344,10 @@ function renderHeader() {
   const isDemo = p.id === 'demo';
   const fresh = p.lastMessageAt && Date.now() - Date.parse(p.lastMessageAt) < 120000;
   $('srcDot').className = 'dot ' + (isDemo ? 'demo' : fresh ? 'live' : 'err');
-  $('srcText').textContent = isDemo ? 'Demo-Daten' : fresh ? `Live · ${p.name}` : `${p.name}: ${p.detail ?? 'keine Daten'}`;
+  $('srcText').textContent = isDemo ? 'Demo-Daten' : fresh ? (p.state === 'polling' ? `Live · Abruf jede Minute` : `Live · ${p.name}`) : `${p.name}: ${p.detail ?? 'keine Daten'}`;
   $('footSrc').textContent = p.id === 'openwaters' ? 'Open Waters AIS (openwaters.io; Quellen u. a. AISHub-Netz, aisstream.io)' : p.name;
   let banner = '';
-  if (isDemo) banner = '<div class="banner">Demo-Modus: Die Schiffe sind simuliert, fahren aber auf dem echten Rheinverlauf. Für echte Daten eine Datenquelle in der config.json eintragen (siehe Anleitung).</div>';
+  if (isDemo) banner = window.RHEINWELLE_STATIC ? '<div class="banner">Demo-Modus: Die Schiffe sind simuliert. Für echte Daten die Adresse ohne „?demo“ öffnen.</div>' : '<div class="banner">Demo-Modus: Die Schiffe sind simuliert, fahren aber auf dem echten Rheinverlauf. Für echte Daten eine Datenquelle in der config.json eintragen (siehe Anleitung).</div>';
   else if (!fresh) banner = `<div class="banner err">Seit über 2 Minuten keine Schiffsdaten von „${esc(p.name)}“ (${esc(p.detail ?? '')}). Die Vorhersage ist veraltet.</div>`;
   if (data.gauge.status === 'error') banner += `<div class="banner err">Pegel Köln nicht abrufbar (${esc(data.gauge.error)}). Es wird mit dem letzten bekannten Wert gerechnet.</div>`;
   $('banner').innerHTML = banner;
