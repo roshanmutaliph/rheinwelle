@@ -58,6 +58,7 @@ document.addEventListener('visibilitychange', () => {
     core.gauge.refresh?.();
   } else {
     core.persist(Date.now(), true);
+    core.provider.pause?.(); // Live-Platz bei Open Waters freigeben, solange das Handy gesperrt ist
   }
 });
 window.addEventListener('pagehide', () => core.persist(Date.now(), true));

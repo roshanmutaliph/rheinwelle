@@ -161,21 +161,40 @@ class OpenWatersProvider extends BaseProvider {
     }
   }
 
-  /** Nach dem Aufwachen (Handy war gesperrt): Gesamtbild neu holen, tote Verbindung ersetzen. */
-  resume() {
-    this.snapshot();
-    if (!this.ws || this.ws.readyState > 1) this.reconnect?.();
-  }
-
+  /**
+   * Live-Stream mit Rückfallebene:
+   * - Open Waters erlaubt nur wenige gleichzeitige Streams pro Internetanschluss.
+   *   Ist der Platz belegt (z. B. zweites Handy im selben WLAN), holt die App das
+   *   Gesamtbild jede Minute per Abruf und versucht den Stream alle 5 Minuten neu.
+   * - Im Browser wird der Stream geschlossen, solange die Seite im Hintergrund ist,
+   *   damit kein gesperrtes Handy den Platz blockiert.
+   */
   start() {
     const c = this.config.providers.openwaters;
     const [minLat, minLon, maxLat, maxLon] = bboxAround(this.config.spot, c.boxHalfSizeDeg);
     let backoff = 3000;
-    this.reconnect = () => { try { this.ws?.close(); } catch {} };
+    let pending = null; // geplanter Neuversuch
+    let pollTimer = null;
+    this.paused = false;
+    this.streamRetryAt = 0;
+
+    const schedule = (ms) => {
+      clearTimeout(pending);
+      pending = setTimeout(connect, ms);
+    };
+    const startPolling = () => {
+      if (pollTimer) return;
+      this.snapshot();
+      pollTimer = setInterval(() => { if (!this.paused) this.snapshot(); }, 60000);
+    };
+    const stopPolling = () => { clearInterval(pollTimer); pollTimer = null; };
+
     this.snapshot();
-    setInterval(() => this.snapshot(), 10 * 60 * 1000).unref?.();
+    setInterval(() => { if (!this.paused && !pollTimer) this.snapshot(); }, 10 * 60 * 1000).unref?.();
 
     const connect = () => {
+      if (this.paused) return;
+      if (this.ws && this.ws.readyState <= 1) return;
       const url = 'wss://ais.openwaters.io/v1/stream' + (c.token ? `?key=${encodeURIComponent(c.token)}` : '');
       let ws;
       try {
@@ -183,25 +202,39 @@ class OpenWatersProvider extends BaseProvider {
         this.ws = ws;
       } catch (e) {
         this.status = { ...this.status, state: 'error', detail: e.message };
+        startPolling();
+        schedule(300000);
         return;
       }
       let lastEvent = Date.now();
+      let refused = false;
       const watchdog = setInterval(() => {
         // Kein Lebenszeichen seit 3 Minuten -> neu verbinden
         if (Date.now() - lastEvent > 180000) ws.close();
       }, 30000);
       ws.onopen = () => {
         ws.send(JSON.stringify({ type: 'subscribe', bbox: [[minLat, minLon, maxLat, maxLon]], snapshot: true }));
-        this.status = { ...this.status, state: 'connected', detail: c.token ? 'verbunden (persönlicher Token)' : 'verbunden (ohne Token)' };
-        console.log('[openwaters] verbunden, Gebiet', [minLat, minLon, maxLat, maxLon].join(', '));
       };
       ws.onmessage = (ev) => {
         lastEvent = Date.now();
         let m;
         try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString()); } catch { return; }
-        if (m.type === 'welcome') { backoff = 3000; return; }
+        if (m.type === 'welcome') {
+          backoff = 3000;
+          stopPolling();
+          this.status = { ...this.status, state: 'connected', detail: c.token ? 'verbunden (persönlicher Token)' : 'verbunden (ohne Token)' };
+          return;
+        }
         if (m.type === 'error') {
-          this.status = { ...this.status, state: 'error', detail: String(m.message ?? m.error ?? 'Fehler vom Server').slice(0, 160) };
+          const text = String(m.message ?? m.error ?? 'Fehler vom Server');
+          if (/concurrent|too many|limit/i.test(text)) {
+            // Platz belegt: auf minütlichen Abruf umschalten
+            refused = true;
+            this.status = { ...this.status, state: 'polling', detail: 'Live-Stream belegt (anderes Gerät im selben Netz?) – Abruf jede Minute' };
+            startPolling();
+          } else {
+            this.status = { ...this.status, state: 'error', detail: text.slice(0, 160) };
+          }
           console.warn('[openwaters] Fehler:', m);
           return;
         }
@@ -219,16 +252,34 @@ class OpenWatersProvider extends BaseProvider {
           if (mapped) this.store.ingest(mapped, t);
         }
       };
-      ws.onerror = (e) => {
-        this.status = { ...this.status, state: 'error', detail: e.message ?? 'Verbindungsfehler' };
-      };
+      ws.onerror = () => {};
       ws.onclose = (e) => {
         clearInterval(watchdog);
-        this.status = { ...this.status, state: 'reconnecting', detail: `getrennt (${e.code ?? '–'}) – neuer Versuch in ${backoff / 1000} s` };
-        setTimeout(connect, backoff);
+        if (this.ws === ws) this.ws = null;
+        if (this.paused) return;
+        if (refused) { schedule(300000); return; }
+        this.status = { ...this.status, state: 'reconnecting', detail: `getrennt (${e.code ?? '–'}) – neuer Versuch in ${Math.round(backoff / 1000)} s` };
+        // nach mehreren Fehlversuchen zusätzlich abrufen, damit die Daten frisch bleiben
+        if (backoff >= 24000) startPolling();
+        schedule(backoff);
         backoff = Math.min(backoff * 2, 120000);
       };
     };
+
+    /** Seite im Hintergrund: Stream schließen (Platz freigeben). */
+    this.pause = () => {
+      this.paused = true;
+      clearTimeout(pending);
+      try { this.ws?.close(); } catch {}
+    };
+    /** Seite wieder sichtbar: Gesamtbild holen, Stream neu aufbauen. */
+    this.resume = () => {
+      const wasPaused = this.paused;
+      this.paused = false;
+      this.snapshot();
+      if (wasPaused || !this.ws) { backoff = 3000; schedule(200); }
+    };
+
     connect();
   }
 }
