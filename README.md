@@ -1,6 +1,6 @@
 # Rheinwelle – Schiffswellen-Vorhersage für deinen Spot
 
-Die App zeigt für jedes Schiff, das durch euer Revier **Mülheimer Brücke (km 691,9) – Niehler Hafen (km 695,8)** fährt:
+Die App zeigt für jedes Schiff, das durch euer Revier **Niehler Hafen (km 695,8) – Mülheimer Brücke (km 691,9)** fährt:
 - **wann** es dort ist,
 - **wie hoch** seine Welle 30, 60 und 100 m neben der Bordwand wird,
 - **wie schnell** die Welle läuft, also ob sie einen Pumpfoil trägt,
