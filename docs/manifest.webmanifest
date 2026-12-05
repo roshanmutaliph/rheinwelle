@@ -1,6 +1,6 @@
 {
-  "name": "Rheinwelle – Schiffswellen Köln",
-  "short_name": "Rheinwelle",
+  "name": "Rheinwelle Köln Nord",
+  "short_name": "Rheinwelle Nord",
   "description": "Wann kommt das nächste Schiff mit einer guten Welle? Schiffswellen-Vorhersage zum Foilen am Rhein in Köln.",
   "start_url": "./",
   "scope": "./",

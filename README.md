@@ -1,4 +1,4 @@
-# Rheinwelle – Schiffswellen-Vorhersage für deinen Spot
+# Rheinwelle Köln Nord
 
 Die App zeigt für jedes Schiff, das durch euer Revier **Niehler Hafen (km 695,8) – Mülheimer Brücke (km 691,9)** fährt:
 - **wann** es dort ist,
