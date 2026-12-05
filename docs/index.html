@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1d26">
-<title>Rheinwelle · Schiffswellen-Vorhersage</title>
+<title>Rheinwelle Köln Nord</title>
 <meta name="description" content="Wann kommt das nächste Schiff mit einer guten Welle? Schiffswellen-Vorhersage zum Foilen am Rhein in Köln.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -216,7 +216,7 @@
         <rect x="16" y="12" width="5" height="5" rx="1" fill="#f2c46d"/>
       </svg>
       <div>
-        <h1 id="spotName">Rheinwelle</h1>
+        <h1 id="spotName">Rheinwelle Köln Nord</h1>
         <p id="spotMeta">Schiffswellen-Vorhersage</p>
       </div>
     </div>
@@ -325,7 +325,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.5.0"></script>
+<script src="app.js?v=3.5.1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -353,7 +353,7 @@ const dirLabel = (d) => d === 'upstream' ? { i: '↑', t: 'Bergfahrt (flussaufw�
 
 function renderHeader() {
   const rv = data.revier;
-  $('spotName').textContent = 'Rheinwelle Köln';
+  $('spotName').textContent = 'Rheinwelle Köln Nord';
   $('spotMeta').textContent = `${rv.name} · Rhein-km ${fmtNum(rv.bisKm, 1)}–${fmtNum(rv.vonKm, 1)}`;
   $('spotKm').textContent = `${fmtNum(rv.bisKm, 1)}–${fmtNum(rv.vonKm, 1)}`;
   const p = data.provider;
@@ -569,7 +569,7 @@ $('importFile').onchange = async () => {
 $('shareBtn').onclick = async () => {
   const url = location.href.split('?')[0].split('#')[0];
   try {
-    if (navigator.share) { await navigator.share({ title: 'Rheinwelle', text: 'Wann kommt das nächste Schiff mit guter Welle?', url }); return; }
+    if (navigator.share) { await navigator.share({ title: 'Rheinwelle Köln Nord', text: 'Wann kommt das nächste Schiff mit guter Welle?', url }); return; }
   } catch { return; }
   try { await navigator.clipboard.writeText(url); alertText('Link kopiert: ' + url); } catch { alertText(url); }
 };
