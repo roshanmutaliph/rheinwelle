@@ -1,0 +1,196 @@
+// Vorbeifahrten durchs Revier der letzten 48 Stunden – damit man Schiffe auch
+// noch später bewerten kann.
+//
+// Zwei Quellen:
+//  1. live: Schiffe, die die App selbst durchs Revier fahren sah.
+//  2. nachgeladen: Die App fragt bei Open Waters, welche Schiffe gerade
+//     stromauf von Köln unterwegs sind oder liegen, und prüft deren Fahrtspur
+//     der letzten 48 Stunden (/v1/vessels/{mmsi}/track). Führt die Spur durchs
+//     Revier, wird die Vorbeifahrt eingetragen. So tauchen auch Schiffe auf,
+//     die vorbeikamen, während die App geschlossen war.
+
+import { classify, directionOf } from './model.js';
+
+const KEEP_MS = 48 * 3600000;
+const RECHECK_MS = 6 * 3600000; // eine Spur frühestens nach 6 h erneut prüfen
+// Rhein stromauf von Köln bis etwa Mainz/Wiesbaden: Bergfahrer, die in den
+// letzten 48 h durchs Revier kamen, sind jetzt irgendwo hier.
+const UPSTREAM_BBOX = [49.9, 6.8, 51.0, 8.4];
+
+export class Passages {
+  constructor({ storage = null, river, revier, config }) {
+    this.storage = storage;
+    this.river = river;
+    this.revier = revier;
+    this.config = config;
+    this.items = storage?.read('passagen')?.items ?? [];
+    this.checked = storage?.read('spurpruefung')?.items ?? {};
+    this.loading = null;
+    this.status = { running: false, checked: 0, total: 0, found: 0, finishedAt: null, error: null };
+    this.prune();
+  }
+
+  prune(now = Date.now()) {
+    this.items = this.items.filter((p) => now - Date.parse(p.passedAt) < KEEP_MS);
+    for (const [k, t] of Object.entries(this.checked)) if (now - t > KEEP_MS) delete this.checked[k];
+  }
+
+  save() {
+    this.storage?.write('passagen', { items: this.items });
+    this.storage?.write('spurpruefung', { items: this.checked });
+  }
+
+  /** Vorbeifahrt eintragen oder aktualisieren (gleiches Schiff, ±3 h = dieselbe Fahrt). */
+  upsert(p) {
+    const t = Date.parse(p.passedAt);
+    const i = this.items.findIndex((x) => x.mmsi === p.mmsi && Math.abs(Date.parse(x.passedAt) - t) < 3 * 3600000);
+    if (i >= 0) {
+      // Live-Daten sind genauer als nachgeladene – nicht überschreiben
+      if (this.items[i].source === 'live' && p.source !== 'live') return this.items[i];
+      this.items[i] = { ...this.items[i], ...p };
+      return this.items[i];
+    }
+    this.items.push(p);
+    return p;
+  }
+
+  find(mmsi, passedAt) {
+    const t = passedAt ? Date.parse(passedAt) : null;
+    const xs = this.items.filter((x) => x.mmsi === mmsi);
+    if (!xs.length) return null;
+    if (t == null) return xs.sort((a, b) => Date.parse(b.passedAt) - Date.parse(a.passedAt))[0];
+    return xs.sort((a, b) => Math.abs(Date.parse(a.passedAt) - t) - Math.abs(Date.parse(b.passedAt) - t))[0];
+  }
+
+  /** Aus einer Live-Vorhersage (Schiff ist im Revier oder gerade durch). */
+  fromForecast(r, now = Date.now()) {
+    if (!r.revier || !r.wake) return;
+    const entry = Date.parse(r.revier.entryAt);
+    const exit = Date.parse(r.revier.exitAt);
+    if (entry > now) return; // noch nicht angekommen
+    this.upsert({
+      mmsi: r.mmsi,
+      name: r.name,
+      category: r.category,
+      loadClass: r.loadClass,
+      length: r.length,
+      beam: r.beam,
+      draught: r.draught,
+      cargoTonnes: r.cargoTonnes,
+      direction: r.direction,
+      passedAt: new Date((entry + exit) / 2).toISOString(),
+      entryAt: r.revier.entryAt,
+      exitAt: r.revier.exitAt,
+      modelPoints: r.wake.modelPoints,
+      height30_m: r.wake.heights?.[0]?.h ?? null,
+      waveSpeed_kmh: r.wake.heckSpeed_kmh,
+      stwKnots: r.speedThroughWaterKnots,
+      source: 'live',
+    });
+  }
+
+  list(hours = 48, now = Date.now()) {
+    this.prune(now);
+    return this.items
+      .filter((p) => now - Date.parse(p.passedAt) < hours * 3600000)
+      .sort((a, b) => Date.parse(b.passedAt) - Date.parse(a.passedAt));
+  }
+
+  /**
+   * Vorbeifahrten der letzten 48 h bei Open Waters nachschlagen.
+   * Höchstens maxTracks Spuren pro Durchgang (Open Waters erlaubt 120 Abrufe pro Minute).
+   */
+  loadHistory({ maxTracks = 40, directions = ['upstream'] } = {}) {
+    if (this.loading) return this.loading;
+    this.status = { running: true, checked: 0, total: 0, found: 0, finishedAt: null, error: null };
+    this.loading = (async () => {
+      try {
+        const now = Date.now();
+        const [a, b, c, d] = UPSTREAM_BBOX;
+        const res = await fetch(`https://ais.openwaters.io/v1/vessels?bbox=${a},${b},${c},${d}&max_age=48h`);
+        if (!res.ok) throw new Error(`Open Waters antwortet mit ${res.status}`);
+        const j = await res.json();
+        const known = new Set(this.items.filter((p) => p.source === 'live').map((p) => p.mmsi));
+        const candidates = (j.features ?? [])
+          .map((f) => ({ ...f.properties, lat: f.geometry?.coordinates?.[1], lon: f.geometry?.coordinates?.[0] }))
+          .filter((v) => v.mmsi && (v.length ?? 0) >= 40 && (v.length ?? 0) < 400)
+          .filter((v) => !known.has(String(v.mmsi)))
+          .filter((v) => !this.checked[v.mmsi] || now - this.checked[v.mmsi] > RECHECK_MS)
+          // näher an Köln zuerst: die kamen am ehesten kürzlich vorbei
+          .sort((x, y) => (y.lat ?? 0) - (x.lat ?? 0))
+          .slice(0, maxTracks);
+        this.status.total = candidates.length;
+        const from = new Date(now - KEEP_MS).toISOString();
+        for (const v of candidates) {
+          try {
+            const r = await fetch(`https://ais.openwaters.io/v1/vessels/${v.mmsi}/track?from=${from}&interval=60`);
+            if (r.status === 429) { await sleep(20000); continue; }
+            if (r.ok) {
+              const tr = await r.json();
+              const p = this.passageFromTrack(v, tr, directions);
+              if (p) { this.upsert(p); this.status.found++; }
+            }
+            this.checked[v.mmsi] = Date.now();
+          } catch { /* einzelne Spur übergehen */ }
+          this.status.checked++;
+          await sleep(400);
+        }
+        this.save();
+      } catch (e) {
+        this.status.error = e.message;
+      } finally {
+        this.status.running = false;
+        this.status.finishedAt = new Date().toISOString();
+        this.loading = null;
+      }
+    })();
+    return this.loading;
+  }
+
+  /** Durchfahrt durchs Revier in einer Spur finden. */
+  passageFromTrack(v, tr, directions) {
+    const coords = tr?.geometry?.type === 'LineString' ? tr.geometry.coordinates : tr?.geometry?.type === 'Point' ? [tr.geometry.coordinates] : [];
+    const times = tr?.properties?.times ?? [];
+    const pts = [];
+    for (let i = 0; i < coords.length; i++) {
+      const [lon, lat] = coords[i];
+      if (lat < 50.9 || lat > 51.05 || lon < 6.9 || lon > 7.05) continue; // grob ums Revier
+      const pr = this.river.project(lat, lon);
+      if (pr.distanceToAxis > 300) continue;
+      pts.push({ km: pr.km, t: Date.parse(times[i]) });
+    }
+    const inside = pts.filter((p) => p.km >= this.revier.vonKm - 0.3 && p.km <= this.revier.bisKm + 0.3 && Number.isFinite(p.t));
+    if (!inside.length) return null;
+    inside.sort((x, y) => x.t - y.t);
+    const first = inside[0], last = inside[inside.length - 1];
+    // Richtung: Rhein-km steigt stromab
+    let direction = 'unknown';
+    const nearby = pts.filter((p) => Math.abs(p.t - first.t) < 3600000).sort((x, y) => x.t - y.t);
+    if (nearby.length >= 2) direction = nearby[nearby.length - 1].km > nearby[0].km ? 'downstream' : 'upstream';
+    else if (v.cog != null) direction = directionOf(v.cog, 300); // Rhein fließt bei Köln grob nach NW
+    if (directions && !directions.includes(direction)) return null;
+    const passedAt = new Date((first.t + last.t) / 2).toISOString();
+    const vessel = { mmsi: String(v.mmsi), length: v.length ?? null, beam: v.beam ?? null, draught: v.draught ?? null, shipType: v.type ?? null };
+    const cls = classify(vessel, this.config.model);
+    return {
+      mmsi: String(v.mmsi),
+      name: v.name || tr?.properties?.name || `MMSI ${v.mmsi}`,
+      category: cls.group,
+      loadClass: cls.loadClass,
+      length: v.length ?? null,
+      beam: v.beam ?? null,
+      draught: v.draught ?? null,
+      cargoTonnes: cls.cargoTonnes,
+      direction,
+      passedAt,
+      entryAt: new Date(first.t).toISOString(),
+      exitAt: new Date(last.t).toISOString(),
+      modelPoints: null,
+      height30_m: null,
+      waveSpeed_kmh: null,
+      source: 'nachgeladen',
+    };
+  }
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

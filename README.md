@@ -198,7 +198,11 @@ Für die Welle zählt übrigens nicht die Tonnage, sondern der Tiefgang selbst. 
 
 ## Schiffe bewerten (0–10 Punkte)
 
-Sobald ein Schiff ins Revier kommt, erscheint es unter **Schiffe bewerten** und bleibt dort 3 Stunden stehen. Bewertet wird mit einem Tipp: **0** = nichts, **10** = perfekt. Für 10 Minuten lässt sich das rückgängig machen.
+Auf der Startseite stehen unter **Schiffe bewerten** alle Schiffe der letzten 3 Stunden. Bewertet wird mit einem Tipp: **0** = nichts, **10** = perfekt. Mit „ändern“ lässt sich eine Bewertung korrigieren.
+
+Der große Knopf **„Schiffe der letzten 48 Stunden bewerten“** führt auf eine eigene Unterseite (`#bewerten`). Dort stehen alle Vorbeifahrten der letzten 48 Stunden, nach Tagen sortiert. Die Liste speist sich aus zwei Quellen:
+- **Live:** Schiffe, die die App selbst durchs Revier fahren sah.
+- **Nachgeladen:** Beim Öffnen der Unterseite fragt die App bei Open Waters, welche Schiffe gerade stromauf zwischen Köln und Mainz unterwegs sind oder liegen. Für bis zu 40 davon prüft sie die Fahrtspur der letzten 48 Stunden (`/v1/vessels/{mmsi}/track`). Führt die Spur durchs Revier, erscheint das Schiff in der Liste, auch wenn die App zu dem Zeitpunkt geschlossen war. Schiffe, die inzwischen weit weg sind (z. B. in den Main abgebogen und nicht mehr im Suchgebiet), findet sie so nicht.
 
 Aus den Bewertungen entstehen die Punkte, mit denen kommende Schiffe angekündigt werden:
 1. **Dieses Schiff wurde schon bewertet (★):** Sein Durchschnitt zählt am meisten.
