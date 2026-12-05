@@ -61,6 +61,7 @@ export function createApp(config, { logbookFile, settingsFile, memoryFile, forec
     einstellungen: settingsFile ?? join(dataDir, 'einstellungen.json'),
     passagen: join(dataDir, 'passagen.json'),
     spurpruefung: join(dataDir, 'spurpruefung.json'),
+    punkteskala: join(dataDir, 'punkteskala.json'),
     vorhersagen: forecastFile ?? join(dataDir, 'vorhersagen.json'),
   });
   const logPassage = (p) => appendCsv(join(dataDir, `durchfahrten-${p.passedAt.slice(0, 4)}.csv`), passageRow(p));

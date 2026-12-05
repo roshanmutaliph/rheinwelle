@@ -35,6 +35,7 @@
 // + Strömung, Talfahrer = Fahrt über Grund − Strömung.
 
 import { angleDiff } from './geo.js';
+import { rideScore } from './scale.js';
 
 const G = 9.81;
 const KN = 0.514444; // m/s pro Knoten
@@ -541,7 +542,9 @@ export function forecastVessel(vessel, spot, env, ctx, m, now = Date.now()) {
         ratingLevel: rr.level,
         score: rr.score,
         // Rechnung in Punkte 0–10 umgerechnet (Höhe + Wellentempo); eure Bewertungen verfeinern das
-        modelPoints: Math.round(clamp((rr.score / 1.4) * 9, 0, 10) * 10) / 10, // 9 = Maximum der Rechnung, die 10 vergebt ihr
+        // Kennzahl für die Rangliste; die Punkte 0–10 vergibt die PointScale relativ zu allen Schiffen
+        rawScore: Number(rideScore(refH, wf.heckSpeed_kmh).toFixed(4)),
+        modelPoints: Math.round(clamp((rr.score / 1.4) * 9, 0, 10) * 10) / 10, // nur Rückfall ohne Skala
       };
     }
   }

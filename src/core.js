@@ -10,6 +10,7 @@ import { RiverProfiles } from './profile.js';
 import { ShipMemory } from './shipmemory.js';
 import { Ratings } from './ratings.js';
 import { Passages } from './passages.js';
+import { PointScale } from './scale.js';
 
 export function createCore(config, { riverData, profilesData, storage, offlineGauge = false, createProvider, onPassage = null }) {
   const river = new River(riverData.coordinates, config.river.kmAnchor);
@@ -31,6 +32,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
   });
   const ratings = new Ratings({ storage });
   const passages = new Passages({ storage, river, revier: profiles.revier, config });
+  const scale = new PointScale({ storage });
   // Revier als Linie auf der Karte
   const revierLine = [];
   if (profiles.revier) {
@@ -52,6 +54,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     lastSave = now;
     memory.save();
     passages.save();
+    scale.save();
     storage.write('vorhersagen', { items: [...lastForecast.values()] });
   }
   const ctx = { profiles, memory, revier: profiles.revier, wake: config.wake, directions: config.directions ?? null };
@@ -80,7 +83,13 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const exclusionCounts = {};
     for (const r of results) if (r.excluded) exclusionCounts[r.excluded] = (exclusionCounts[r.excluded] ?? 0) + 1;
     // Punkte 0–10: eure Bewertungen (dieses Schiff, ähnliche Schiffe), sonst die Rechnung
-    for (const r of upcoming) if (r.wake) r.points = ratings.expected(r, r.wake.modelPoints);
+    // Rechnung → Punkte nach Rang: verglichen mit allen Schiffen der letzten 14 Tage
+    for (const r of upcoming) {
+      if (!r.wake) continue;
+      if (r.revier?.inside) scale.add(r.mmsi, r.wake.rawScore, now);
+      r.wake.modelPoints = scale.points(r.wake.rawScore);
+      r.points = ratings.expected(r, r.wake.modelPoints);
+    }
     for (const r of upcoming) lastForecast.set(r.mmsi, { ...r, gaugeCm: g.gaugeCm });
     for (const r of upcoming) passages.fromForecast({ ...r, gaugeCm: g.gaugeCm }, now);
     if (onPassage && passages.finalize(now, onPassage)) persist(now, true);
@@ -119,6 +128,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       revierVessels: revierList,
       bestRide,
       shipMemory: { ships: memory.size },
+      scale: { samples: scale.size },
       directions: config.directions ?? ['upstream', 'downstream'],
       allPositions: others,
       exclusionCounts,
@@ -209,5 +219,5 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  return { provider, gauge, store, river, profiles, memory, ratings, passages, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
+  return { provider, gauge, store, river, profiles, memory, ratings, passages, scale, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
 }
