@@ -6,3 +6,4 @@ data/schiffe.json
 data/einstellungen.json
 data/vorhersagen.json
 data/*.tmp
+data/bewertungen.json

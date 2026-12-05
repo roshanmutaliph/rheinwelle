@@ -137,6 +137,14 @@
   details.howto { margin-top: 18px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; color: var(--muted); font-size: .86rem; }
   details.howto summary { cursor: pointer; color: var(--text); font-weight: 600; }
   details.howto code { font-family: var(--mono); color: var(--sand-2); font-size: .82rem; }
+  .pts { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 5px; margin-top: 10px; }
+  .pts button { padding: 10px 0; font-weight: 700; font-variant-numeric: tabular-nums; border-radius: 10px; }
+  .pts button:hover { border-color: var(--sand); color: var(--sand); }
+  .pts-legend { display: flex; justify-content: space-between; font-size: .7rem; color: var(--muted); margin-top: 4px; }
+  .done { display: flex; justify-content: space-between; gap: 10px; align-items: center; background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; font-size: .85rem; margin-top: 8px; }
+  .done button { padding: 4px 10px; font-size: .75rem; }
+  .ptsbig { font-size: 1.1rem; font-weight: 800; }
+  @media (max-width: 520px) { .pts { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
   .modes { display: flex; gap: 6px; margin: 0 0 14px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 14px; padding: 4px; width: fit-content; max-width: 100%; }
   .modes button { border: 0; background: transparent; padding: 9px 14px; border-radius: 10px; color: var(--muted); font-weight: 600; }
   .modes button.on { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
@@ -251,21 +259,22 @@
     <div class="list" id="list"></div>
   </section>
 
-  <section>
-    <h2>Wellen-Logbuch <span id="logMeta"></span></h2>
-    <p class="hint" style="margin:-4px 0 10px">Trag nach jedem Schiff ein, wie hoch die Welle wirklich war, in welchem Abstand du warst und ob du sie erwischt hast. Die App lernt daraus Korrekturfaktoren – getrennt nach Schiffstyp, Fahrtrichtung und Beladung. Erst Abstand und „Erwischt“ wählen, dann auf die Höhe tippen. Faustregel: Knöchel ≈ 0,1 m · Wade ≈ 0,3 m · Knie ≈ 0,5 m.</p>
-    <div class="log" id="logCands"></div>
-    <div id="calBox"></div>
-    <details class="howto" id="logDetails" style="margin-top:10px">
-      <summary>Alle Einträge <span id="logCount" style="color:var(--muted);font-weight:400"></span></summary>
-      <div id="logTable" style="margin-top:10px;overflow-x:auto"></div>
+  <section id="rateSection">
+    <h2>Schiffe bewerten <span id="rateMeta"></span></h2>
+    <p class="hint" style="margin:-4px 0 10px">Wie gut war die Welle? Ein Tipp genügt: <b>0</b> = nichts, <b>10</b> = perfekt. Aus euren Punkten lernt die App, welche Schiffe gute Wellen machen – ein Schiff, das ihr schon bewertet habt, wird beim nächsten Mal mit euren Punkten angekündigt.</p>
+    <div class="log" id="rateCands"></div>
+    <div id="rateRecent"></div>
+    <div id="topShips"></div>
+    <details class="howto" id="rateDetails" style="margin-top:10px">
+      <summary>Alle Bewertungen <span id="rateCount" style="color:var(--muted);font-weight:400"></span></summary>
+      <div id="rateTable" style="margin-top:10px;overflow-x:auto"></div>
       <div class="controls" style="margin-top:10px">
         <button type="button" id="csvBtn">Als CSV herunterladen</button>
         <button type="button" id="jsonBtn">Sicherung herunterladen</button>
         <button type="button" id="importBtn">Sicherung einspielen</button>
         <input type="file" id="importFile" accept="application/json,.json" hidden>
       </div>
-      <p class="hint" id="storeHint">CSV öffnet sich in Excel oder Numbers. Mit „Sicherung einspielen“ kannst du auch das Logbuch eines Freundes zu deinem dazunehmen – doppelte Einträge werden übersprungen.</p>
+      <p class="hint" id="storeHint">CSV öffnet sich in Excel oder Numbers. Mit „Sicherung einspielen“ nimmst du die Bewertungen eines Freundes zu deinen dazu – doppelte werden übersprungen.</p>
     </details>
   </section>
 
@@ -287,9 +296,9 @@
         <p><span class="sw c-heck" style="display:inline-block;width:9px;height:9px;border-radius:2px"></span> <b>Heckwelle (Primärwelle):</b> Das Schiff drückt Wasser zur Seite, neben ihm sinkt der Wasserspiegel ab (Absunk), am Heck schießt er wieder hoch. Gerechnet über das echte Querprofil bei Rhein-km 695 (Inland ENC der WSV): Einflussbreite <code>b_E = 1,6·(L + 1,75·B)</code>, Querschnittsverhältnis <code>n = A/(B·T)</code>, kritische Geschwindigkeit nach Schijf, dann Absunk aus Kontinuität und Bernoulli, Heckwelle <code>≈ C_H · Absunk</code> (C_H 1,3–1,5 je nach Tiefgang zu Wassertiefe). Das ist die lange, schiebende Welle.</p>
         <p><span class="sw c-sek" style="display:inline-block;width:9px;height:9px;border-radius:2px"></span> <b>Bugwellen (Sekundärwellen):</b> <code>H = A_W · f_cr · (v²/g)^4/3 · u′^−1/3</code>. A_W = 0,25 Motorschiffe, 0,35 leere und bis 0,8 beladene breite Schubverbände; f_cr wächst nahe der kritischen Geschwindigkeit bis 1,7; u′ ist der Abstand Bordwand → Spot, aus der Position der AIS-Antenne im Schiff berechnet.</p>
         <p>Am Heck überlagern sich beide (Heckwelle + ½ Bugwelle). Am Spot kommt noch das Aufsteilen im flachen Wasser dazu; höher als 0,78 × Wassertiefe wird keine Welle, dann bricht sie. Entscheidend ist die Geschwindigkeit <em>durch das Wasser</em> (Bergfahrer: über Grund + Strömung) und der Tiefgang (aus AIS) – deshalb machen beladene Bergfahrer die besten Wellen.</p>
-        <p><b>Mitsurfen im Revier:</b> Für jedes Schiff wird an fünf Querprofilen zwischen Mülheimer Brücke und Niehler Hafen gerechnet, wie hoch die Welle 30, 60 und 100 m neben der Bordwand ist, und wie schnell sie gegenüber dem Wasser läuft: die Heckwelle so schnell wie das Schiff durchs Wasser fährt, die schrägen Bugwellen mit etwa 82 % davon. Unter ca. 10 km/h trägt sie einen Pumpfoil kaum – deshalb sind Talfahrer trotz schneller Fahrt über Grund oft schwach. Die Bewertung kombiniert Höhe und Wellentempo.</p>
+        <p><b>Mitsurfen im Revier:</b> Für jedes Schiff wird an fünf Querprofilen zwischen Mülheimer Brücke und Niehler Hafen gerechnet, wie hoch die Welle 30, 60 und 100 m neben der Bordwand ist, und wie schnell sie gegenüber dem Wasser läuft: die Heckwelle so schnell wie das Schiff durchs Wasser fährt, die schrägen Bugwellen mit etwa 82 % davon. Unter ca. 10 km/h trägt sie einen Pumpfoil kaum – deshalb sind Talfahrer trotz schneller Fahrt über Grund oft schwach. Daraus rechnet die App Punkte von 0 bis 10. Sobald ihr Schiffe bewertet, ersetzen eure Punkte nach und nach die Rechnung: zuerst für ähnliche Schiffe, und für ein Schiff, das ihr schon bewertet habt, zählt vor allem eure Bewertung (★).</p>
         <p><b>Ladung:</b> Tonnen und Auslastung sind Schätzungen aus dem AIS-Tiefgang (Länge × Breite × Eintauchung über leer). Unmögliche Tiefgänge werden verworfen. Das Schiffsgedächtnis merkt sich für jedes Schiff den kleinsten und größten gemeldeten Tiefgang und wird mit jedem Vorbeifahren genauer.</p>
-        <p>Das Verfahren ist für Uferbelastung gemacht und an Messungen geeicht, kennt aber deinen Spot nicht. Dafür ist das Wellen-Logbuch da: Nach etwa 10 Einträgen je Schiffsgruppe passt die Vorhersage zu deinem Spot.</p>
+        <p>Das Verfahren ist für Uferbelastung gemacht und an Messungen geeicht, kennt aber euer Revier nicht. Darum zählen eure Bewertungen am Ende mehr als die Rechnung.</p>
       </details>
     </div>
   </section>
@@ -300,7 +309,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.0.0"></script>
+<script src="app.js?v=3.1.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -453,7 +462,6 @@ function renderList() {
         <div><dt>Absunk am Schiff</dt><dd class="num">${fmtNum(v.physics.drawdownShip_m * 100, 0)} cm · Rückstrom ${fmtNum(v.physics.returnCurrent_ms)} m/s</dd></div>
         <div><dt>Querschnitt n = A/A_M</dt><dd class="num">${fmtNum(v.physics.n)} · b_E ${v.physics.influenceWidth_m} m</dd></div>
         <div><dt>Beiwerte</dt><dd class="num">A_W ${fmtNum(v.physics.aw, 2)} · f_cr ${fmtNum(v.physics.fcr, 2)} · C_H ${fmtNum(v.physics.cH, 2)}</dd></div>
-        <div><dt>Kalibrierung</dt><dd class="num">× ${fmtNum(v.calibration.factor, 2)} ${v.calibration.n ? `(${v.calibration.n} Einträge: ${esc(v.calibration.level)})` : '(noch keine Einträge)'}</dd></div>
         <div><dt>Position bei</dt><dd class="num">Rhein-km ${fmtNum(v.riverKm, 1)}</dd></div>
         <div><dt>Ziel</dt><dd>${esc(v.destination ?? '–')}</dd></div>
         <div><dt>MMSI</dt><dd class="num">${v.mmsi}</dd></div>
@@ -485,7 +493,17 @@ function renderStats() {
 let mode = 'revier';
 try { mode = localStorage.getItem('rw-mode') || 'revier'; } catch {}
 document.querySelectorAll('.modes button').forEach((b) => b.onclick = () => { mode = b.dataset.mode; try { localStorage.setItem('rw-mode', mode); } catch {} renderAll(); });
-const rideFilterOptions = '<option value="0">alle Wellen</option><option value="2">ab „surfbar“</option><option value="3">ab „gut“</option>';
+const rideFilterOptions = '<option value="0">alle Schiffe</option><option value="3">ab 3 Punkten</option><option value="5">ab 5 Punkten</option><option value="7">ab 7 Punkten</option>';
+const ptsLevel = (p) => (p >= 8 ? 4 : p >= 6 ? 3 : p >= 4 ? 2 : p >= 2 ? 1 : 0);
+function ptsBadge(v, style = '') {
+  const p = v.points;
+  const title = p.basis === 'dieses Schiff' ? `eure Bewertung: ${fmtNum(p.shipAvg)} aus ${p.shipN}×` : p.basis === 'ähnliche Schiffe' ? `geschätzt aus ${p.categoryN} Bewertungen ähnlicher Schiffe` : 'aus der Rechnung (noch keine Bewertungen)';
+  return `<span class="badge lvl${ptsLevel(p.points)}" style="${style}" title="${esc(title)}">${p.points}/10${p.basis === 'dieses Schiff' ? ' ★' : ''}</span>`;
+}
+function ptsBasis(v) {
+  const p = v.points;
+  return p.basis === 'dieses Schiff' ? `★ von euch ${p.shipN}× bewertet, Ø ${fmtNum(p.shipAvg)}` : p.basis === 'ähnliche Schiffe' ? `geschätzt aus ${p.categoryN} Bewertungen ähnlicher Schiffe` : 'geschätzt aus der Rechnung – noch nicht bewertet';
+}
 const spotFilterOptions = '<option value="0">alle Wellen</option><option value="2">ab „brauchbar“</option><option value="3">ab „gut“</option>';
 
 function revierTime(v) {
@@ -505,7 +523,7 @@ function wakeFacts(v) {
 function renderNextRevier() {
   const min = Number($('filter').value);
   const list = data.revierVessels;
-  const v = list.find((x) => x.wake.ratingLevel >= min);
+  const v = list.find((x) => x.points.points >= min);
   if (!v) {
     $('nextBody').innerHTML = `<div class="count">–</div><div class="at">${list.length ? `${list.length} Schiff${list.length > 1 ? 'e' : ''} in den nächsten 90 min, aber keine Welle über deiner Schwelle.` : 'Gerade kein Schiff in Richtung Revier.'}</div>`;
     return;
@@ -515,7 +533,8 @@ function renderNextRevier() {
   $('nextBody').innerHTML = `
     <div class="count num" data-rv="${v.revier.entryAt}">${t.big}<small>${t.unit}</small></div>
     <div class="at num">${t.line}</div>
-    <div class="ship"><b>${esc(v.name)}</b><span class="dir"><i>${d.i}</i>${d.t}</span> <span class="badge lvl${v.wake.ratingLevel}">${v.wake.rating}</span></div>
+    <div class="ship"><b>${esc(v.name)}</b><span class="dir"><i>${d.i}</i>${d.t}</span> ${ptsBadge(v)}</div>
+    <div class="sub" style="color:var(--muted);font-size:.78rem;margin-top:2px">${esc(ptsBasis(v))}</div>
     <div class="sub" style="color:var(--muted);font-size:.85rem;margin-top:2px">${esc(shipLine(v))}</div>
     ${distTiles(v)}
     ${wakeFacts(v)}
@@ -527,7 +546,8 @@ function renderBestRevier() {
   const d = dirLabel(v.direction);
   const h = v.wake.heights;
   $('bestBody').innerHTML = `
-    <div class="h num">~${fmtNum(h[0].h, 2)} m <span class="badge lvl${v.wake.ratingLevel}" style="vertical-align:middle">${v.wake.rating}</span></div>
+    <div class="h num">${v.points.points}/10 <span style="font-size:.9rem;color:var(--muted);font-weight:500">~${fmtNum(h[0].h, 2)} m</span></div>
+    <div class="rowline"><span>Punkte</span><span>${esc(ptsBasis(v))}</span></div>
     <div class="rowline"><span>Schiff</span><span><b>${esc(v.name)}</b></span></div>
     <div class="rowline"><span>Im Revier</span><span class="num">${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} Uhr</span></div>
     <div class="rowline"><span>Richtung</span><span>${d.i} ${d.t.split(' ')[0]}</span></div>
@@ -545,7 +565,7 @@ function renderTimelineRevier() {
   for (const v of list) {
     const a = Math.max(0, (Date.parse(v.revier.entryAt) - now) / horizon), b = Math.min(1, (Date.parse(v.revier.exitAt) - now) / horizon);
     if (a > 1) continue;
-    const col = lvlColor(v.wake.ratingLevel);
+    const col = lvlColor(ptsLevel(v.points.points));
     html += `<div class="span" style="left:${a * 100}%;width:${Math.max(0.5, (b - a) * 100)}%;background:${col}"></div>`;
     const h = Math.max(6, ((v.wake.heights[0].h ?? 0) / maxH) * 64);
     html += `<div class="bar" title="${esc(v.name)} · ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} · ~${fmtNum(v.wake.heights[0].h, 2)} m" data-mmsi="${v.mmsi}" style="left:${Math.max(0.6, a * 100)}%;height:${h}px;background:${col}"></div>`;
@@ -561,7 +581,7 @@ function stationTable(v) {
 function renderListRevier() {
   const min = Number($('filter').value);
   const all = data.revierVessels;
-  const items = all.filter((v) => v.wake.ratingLevel >= min);
+  const items = all.filter((v) => v.points.points >= min);
   $('listMeta').textContent = `${items.length} von ${all.length} Schiffen`;
   if (!items.length) { $('list').innerHTML = `<div class="empty">${all.length ? 'Keine Welle über dieser Schwelle in den nächsten 90 Minuten.' : 'Noch keine Schiffe in Richtung Revier.'}</div>`; return; }
   $('list').innerHTML = items.map((v) => {
@@ -574,8 +594,8 @@ function renderListRevier() {
         <div class="sub">${esc(shipLine(v))}</div>
         <div class="sub num">Welle ${fmtNum(v.wake.heckSpeed_kmh)} km/h · bis ${fmtTime(v.revier.exitAt)} Uhr im Revier</div></div>
       <div class="w"><b class="num">${fmtNum(h[0].h, 2)} m</b>
-        <div class="meter"><i style="width:${Math.min(100, ((h[0].h ?? 0) / 0.6) * 100)}%;background:${lvlColor(v.wake.ratingLevel)}"></i></div>
-        <span class="badge lvl${v.wake.ratingLevel}">${v.wake.rating}</span></div>
+        <div class="meter"><i style="width:${v.points.points * 10}%;background:${lvlColor(ptsLevel(v.points.points))}"></i></div>
+        ${ptsBadge(v)}</div>
       <div class="details"><dl>
         ${h.map((x) => `<div><dt>${x.d} m neben dem Schiff</dt><dd class="num">${x.h == null ? '–' : `${fmtNum(x.h, 2)} m (Heck ${fmtNum(x.heck, 2)} · Bug ${fmtNum(x.sek, 2)})`}</dd></div>`).join('')}
         <div><dt>Heckwelle läuft</dt><dd class="num">${fmtNum(v.wake.heckSpeed_kmh)} km/h · ${v.wake.heckWavelength_m} m lang · ${fmtNum(v.wake.heckPeriod_s)} s</dd></div>
@@ -584,7 +604,7 @@ function renderListRevier() {
         <div><dt>Kritische Geschw.</dt><dd class="num">${fmtNum(v.physics.vKrit_kmh)} km/h · ${Math.round(v.physics.critRatio * 100)} %</dd></div>
         <div><dt>Ladung (geschätzt)</dt><dd class="num">${v.cargoTonnes != null ? `~${v.cargoTonnes.toLocaleString('de-DE')} t · ${Math.round(v.loadRatio * 100)} %` : esc(v.loadClass)}</dd></div>
         <div><dt>Tiefgang</dt><dd class="num">${v.draughtRejected ? 'AIS-Angabe unplausibel' : v.draught ? fmtNum(v.draught) + ' m' : 'unbekannt'} · leer ${fmtNum(v.draughtEmpty_m)} / voll ${fmtNum(v.draughtFull_m)} m${v.draughtFromMemory ? ' (aus Schiffsgedächtnis)' : ''}</dd></div>
-        <div><dt>Kalibrierung</dt><dd class="num">× ${fmtNum(v.calibration.factor, 2)} ${v.calibration.n ? `(${v.calibration.n})` : ''}</dd></div>
+        <div><dt>Punkte</dt><dd>${esc(ptsBasis(v))} · Rechnung ${fmtNum(v.wake.modelPoints)}</dd></div>
         <div><dt>Position</dt><dd class="num">Rhein-km ${fmtNum(v.riverKm, 1)}</dd></div>
         <div><dt>MMSI</dt><dd class="num">${v.mmsi}</dd></div>
       </dl>${stationTable(v)}</div>
@@ -598,7 +618,11 @@ function renderAll() {
   document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === (rv ? 'revier' : 'spot')));
   const f = $('filter'), cur = f.value;
   const opts = rv ? rideFilterOptions : spotFilterOptions;
-  if (f.dataset.mode !== (rv ? 'r' : 's')) { f.innerHTML = opts; f.value = cur || '2'; f.dataset.mode = rv ? 'r' : 's'; }
+  if (f.dataset.mode !== (rv ? 'r' : 's')) {
+    f.innerHTML = opts;
+    f.value = [...f.options].some((o) => o.value === cur) ? cur : rv ? '5' : '2';
+    f.dataset.mode = rv ? 'r' : 's';
+  }
   $('nextTitle').textContent = rv ? `Nächste surfbare Welle · ${data.revier.name}` : 'Nächste passende Welle an deinem Spot';
   $('bestTitle').textContent = rv ? 'Beste Welle der nächsten 90 min' : 'Größte Welle der nächsten 90 min';
   $('tlHint').textContent = rv ? 'Balken = Einfahrt ins Revier, Linie = Zeit im Revier' : 'Balkenhöhe = geschätzte Wellenhöhe';
@@ -619,10 +643,10 @@ function download(name, blob) {
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-$('csvBtn').onclick = async () => download('wellen-logbuch.csv', await (await fetch('/api/logbuch.csv')).blob());
+$('csvBtn').onclick = async () => download('schiffsbewertungen.csv', await (await fetch('/api/bewertungen.csv')).blob());
 $('jsonBtn').onclick = async () => {
-  const j = await (await fetch('/api/logbuch.json')).json();
-  download(`rheinwelle-logbuch-${new Date().toISOString().slice(0, 10)}.json`, new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' }));
+  const j = await (await fetch('/api/bewertungen.json')).json();
+  download(`rheinwelle-bewertungen-${new Date().toISOString().slice(0, 10)}.json`, new Blob([JSON.stringify(j, null, 1)], { type: 'application/json' }));
 };
 $('importBtn').onclick = () => $('importFile').click();
 $('importFile').onchange = async () => {
@@ -630,10 +654,10 @@ $('importFile').onchange = async () => {
   if (!f) return;
   try {
     const j = JSON.parse(await f.text());
-    const r = await fetch('/api/logbuch/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entries: j.entries }) });
+    const r = await fetch('/api/bewertungen/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entries: j.entries }) });
     const res = await r.json();
-    alertText(r.ok ? `${res.imported} Einträge übernommen.` : res.error);
-    await load(); loadLogTable();
+    alertText(r.ok ? `${res.imported} Bewertungen übernommen.` : res.error);
+    await load(); loadRateTable();
   } catch { alertText('Die Datei ist keine Rheinwelle-Sicherung.'); }
   $('importFile').value = '';
 };
@@ -645,7 +669,7 @@ $('shareBtn').onclick = async () => {
   try { await navigator.clipboard.writeText(url); alertText('Link kopiert: ' + url); } catch { alertText(url); }
 };
 if (window.RHEINWELLE_STATIC) {
-  $('storeHint').textContent = 'Dein Logbuch, dein Spot und das Schiffsgedächtnis werden nur in diesem Browser auf diesem Gerät gespeichert. Lade ab und zu eine Sicherung herunter. Mit „Sicherung einspielen“ kannst du auch das Logbuch eines Freundes zu deinem dazunehmen – doppelte Einträge werden übersprungen.';
+  $('storeHint').textContent = 'Deine Bewertungen, dein Spot und das Schiffsgedächtnis werden nur in diesem Browser auf diesem Gerät gespeichert. Lade ab und zu eine Sicherung herunter. Mit „Sicherung einspielen“ nimmst du die Bewertungen eines Freundes zu deinen dazu – doppelte werden übersprungen.';
 }
 
 // ---------------- Spot & Querprofil
@@ -702,77 +726,54 @@ function renderProfile() {
   </svg>`;
 }
 
-// ---------------- Wellen-Logbuch
-const CHIPS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8];
+// ---------------- Schiffe bewerten (0–10 Punkte)
 function renderLog() {
-  const lb = data.logbook;
-  $('logMeta').textContent = lb.entries ? `${lb.entries} Einträge${lb.rides ? ` · ${lb.caught} von ${lb.rides} Wellen erwischt` : ''}${lb.typicalError ? ` · Abweichung ${lb.typicalError} (ohne Logbuch ${lb.typicalErrorUncalibrated})` : ''}` : 'noch leer';
-  const c = lb.candidates;
-  // Eingaben, an denen gerade getippt wird, nicht überschreiben
-  if (document.activeElement && $('logCands').contains(document.activeElement)) return;
-  const rv = mode === 'revier' && data.revier;
-  $('logCands').innerHTML = c.length ? c.map((v) => `
+  const r = data.ratings;
+  $('rateMeta').textContent = r.entries ? `${r.entries} Bewertungen · ${r.ships} Schiffe · Ø ${fmtNum(r.average)}` : 'noch keine';
+  $('rateCands').innerHTML = r.candidates.length ? r.candidates.map((v) => `
     <div class="cand" data-mmsi="${v.mmsi}">
-      <div class="top"><div><b>${esc(v.name)}</b> <span class="dir"><i>${dirLabel(v.direction).i}</i></span>
-        <div class="sub">${esc(v.category)}${v.loadClass && v.loadClass !== '–' ? ' · ' + esc(v.loadClass) : ''} · ${v.revier ? `im Revier ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)}` : `Welle ${fmtTime(v.waveAt)} Uhr`}</div></div>
-        <div class="sub num">vorhergesagt <b style="color:var(--sand)">${rv && v.wake ? v.wake.heights.map((x) => `${fmtNum(x.h, 2)}`).join(' / ') + ' m' : fmtNum(v.waveHeight_m, 2) + ' m'}</b>${rv && v.wake ? `<br>bei ${v.wake.heights.map((x) => x.d).join(' / ')} m Abstand` : ' am Spot'}</div></div>
-      <div class="logopts">
-        <label>Abstand zum Schiff <select class="dist">${['', 20, 30, 40, 60, 80, 100, 150].map((d) => `<option value="${d}" ${rv && d === 30 ? 'selected' : ''}>${d === '' ? 'am Spot' : d + ' m'}</option>`).join('')}</select></label>
-        <label>Erwischt <select class="caught"><option value="">–</option><option value="1">ja</option><option value="0">nein</option></select></label>
-        <label>Fahrt <input class="ride" type="number" min="0" max="3600" step="5" placeholder="Sek."></label>
-      </div>
-      <div class="chips">${CHIPS.map((h) => `<button type="button" data-h="${h}">${h === 0 ? 'keine' : fmtNum(h, 1) + ' m'}</button>`).join('')}
-        <input type="number" step="0.05" min="0" max="3" placeholder="eigene m" aria-label="Eigene Höhe in Metern">
-        <input class="note" type="text" maxlength="200" placeholder="Notiz (optional): z. B. sauber, brach früh, Wind" aria-label="Notiz">
-        <button type="button" data-own="1">Speichern</button></div>
+      <div class="top"><div><b>${esc(v.name)}</b>
+        <div class="sub">${esc(v.category)}${v.loadClass && v.loadClass !== '–' && v.loadClass !== 'unbekannt' ? ' · ' + esc(v.loadClass) : ''}${v.length ? ' · ' + v.length + ' m' : ''} · ${v.revier ? `im Revier ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)}` : `Welle ${fmtTime(v.waveAt)}`}</div></div>
+        ${v.points ? `<div class="sub num">angekündigt <b style="color:var(--sand)">${v.points.points}/10</b></div>` : ''}</div>
+      <div class="pts">${Array.from({ length: 11 }, (_, p) => `<button type="button" data-p="${p}" style="color:${lvlColor(ptsLevel(p))}">${p}</button>`).join('')}</div>
+      <div class="pts-legend"><span>0 = nichts</span><span>10 = perfekt</span></div>
     </div>`).join('')
-    : `<div class="empty" style="padding:16px">Gerade keine Welle zum Eintragen. Jedes Schiff erscheint hier, sobald es ins Revier kommt, und bleibt 3 Stunden stehen.</div>`;
-  $('logCands').querySelectorAll('.cand').forEach((card) => {
-    const send = async (h) => {
-      const note = card.querySelector('input.note').value;
-      const distance_m = card.querySelector('select.dist').value || null;
-      const cv = card.querySelector('select.caught').value;
-      const caught = cv === '' ? null : cv === '1';
-      const rideSec = card.querySelector('input.ride').value || null;
+    : `<div class="empty" style="padding:16px">Gerade kein Schiff zum Bewerten. Jedes Schiff erscheint hier, sobald es ins Revier kommt, und bleibt 3 Stunden stehen.</div>`;
+  $('rateCands').querySelectorAll('.cand').forEach((card) => {
+    card.querySelectorAll('button[data-p]').forEach((b) => b.onclick = async () => {
       card.style.opacity = .5;
-      const r = await fetch('/api/logbuch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mmsi: card.dataset.mmsi, observed_m: h, note, distance_m, caught, rideSec }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) { card.style.opacity = 1; alertText(j.error || 'Speichern fehlgeschlagen'); return; }
-      card.remove();
-      await load(); loadLogTable();
-    };
-    card.querySelectorAll('button[data-h]').forEach((b) => b.onclick = () => send(Number(b.dataset.h)));
-    card.querySelector('button[data-own]').onclick = () => {
-      const raw = String(card.querySelector('input[type=number]:not(.ride)').value).replace(',', '.');
-      if (raw === '') { send(null); return; }
-      const v = Number(raw);
-      if (!Number.isFinite(v) || v < 0 || v > 3) { alertText('Bitte eine Höhe zwischen 0 und 3 m eingeben.'); return; }
-      send(v);
-    };
+      const res = await fetch('/api/bewertung', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mmsi: card.dataset.mmsi, points: Number(b.dataset.p) }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) { card.style.opacity = 1; alertText(j.error || 'Speichern fehlgeschlagen'); return; }
+      await load(); loadRateTable();
+    });
   });
-  const cats = lb.categories.filter((x) => x.depth === 3 || (x.depth === 1 && x.n >= 1));
-  $('calBox').innerHTML = lb.entries ? `<div class="calgrid">
-      <div class="cal"><span>Alle Wellen</span><br><b class="num">× ${fmtNum(lb.globalFactor, 2)}</b> <span>(${lb.entries})</span></div>
-      ${cats.filter((x) => x.depth === 3).map((x) => `<div class="cal"><span>${esc(x.group)} · ${x.direction === 'upstream' ? 'Berg' : 'Tal'} · ${esc(x.load)}</span><br><b class="num">× ${fmtNum(x.factor, 2)}</b> <span>(${x.n})</span></div>`).join('')}
-    </div><p class="hint">× 1,00 = Rechnung stimmt. × 1,30 = bei dir 30 % höher als gerechnet. Kategorien mit wenigen Einträgen werden zum Gruppenwert hin gezogen.</p>` : '';
+  // gerade bewertet → rückgängig möglich (10 Minuten)
+  const fresh = r.recent.filter((e) => Date.now() - Date.parse(e.ratedAt) < 10 * 60000);
+  $('rateRecent').innerHTML = fresh.map((e) => `<div class="done"><span>✓ <b>${esc(e.name)}</b> · <span class="ptsbig" style="color:${lvlColor(ptsLevel(e.points))}">${e.points}/10</span></span><button type="button" data-undo="${e.id}">Rückgängig</button></div>`).join('');
+  $('rateRecent').querySelectorAll('button[data-undo]').forEach((b) => b.onclick = async () => {
+    await fetch('/api/bewertung/' + encodeURIComponent(b.dataset.undo), { method: 'DELETE' });
+    await load(); loadRateTable();
+  });
+  $('topShips').innerHTML = r.top.length ? `<div class="calgrid">${r.top.map((t) => `<div class="cal"><span>${esc(t.name)}</span><br><b class="num">${fmtNum(t.avg)}/10</b> <span>(${t.n}×)</span></div>`).join('')}</div><p class="hint">Eure besten Schiffe (mindestens 2 Bewertungen).</p>` : '';
 }
-let logTableOpen = false;
-$('logDetails').addEventListener('toggle', () => { logTableOpen = $('logDetails').open; if (logTableOpen) loadLogTable(); });
-async function loadLogTable() {
-  if (!logTableOpen) return;
-  const j = await (await fetch('/api/logbuch', { cache: 'no-store' })).json();
-  $('logCount').textContent = `(${j.entries.length})`;
-  if (!j.entries.length) { $('logTable').innerHTML = '<p>Noch keine Einträge.</p>'; return; }
-  $('logTable').innerHTML = `<table class="entries"><thead><tr><th>Zeit</th><th>Schiff</th><th>Kategorie</th><th class="n">gesehen</th><th class="n">gerechnet</th><th class="n">Abstand</th><th>erwischt</th><th class="n">Fahrt</th><th class="n">Ladung</th><th>Notiz</th><th></th></tr></thead><tbody>
-    ${j.entries.map((e) => `<tr><td class="num">${new Date(e.observedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
-      <td>${esc(e.name)}</td><td>${esc(e.group)} · ${e.direction === 'upstream' ? 'Berg' : 'Tal'} · ${esc(e.load)}</td>
-      <td class="n"><b>${e.observed_m == null ? '–' : fmtNum(e.observed_m, 2)}</b></td><td class="n">${fmtNum(e.predictedRaw_m, 2)}</td><td class="n">${e.distance_m != null ? e.distance_m + ' m' : 'Spot'}</td><td>${e.caught == null ? '–' : e.caught ? 'ja' : 'nein'}</td><td class="n">${e.rideSec != null ? e.rideSec + ' s' : '–'}</td><td class="n">${e.cargoTonnes != null ? e.cargoTonnes.toLocaleString('de-DE') + ' t' : '–'}</td>
-      <td>${esc(e.note)}</td><td><button type="button" data-del="${e.id}" title="Eintrag löschen">✕</button></td></tr>`).join('')}
+let rateTableOpen = false;
+$('rateDetails').addEventListener('toggle', () => { rateTableOpen = $('rateDetails').open; if (rateTableOpen) loadRateTable(); });
+async function loadRateTable() {
+  if (!rateTableOpen) return;
+  const j = await (await fetch('/api/bewertungen', { cache: 'no-store' })).json();
+  $('rateCount').textContent = `(${j.entries.length})`;
+  if (!j.entries.length) { $('rateTable').innerHTML = '<p>Noch keine Bewertungen.</p>'; return; }
+  $('rateTable').innerHTML = `<table class="entries"><thead><tr><th>Zeit</th><th>Schiff</th><th class="n">Punkte</th><th>Typ</th><th class="n">Rechnung</th><th class="n">Welle 30 m</th><th class="n">Wellentempo</th><th class="n">Ladung</th><th></th></tr></thead><tbody>
+    ${j.entries.map((e) => `<tr><td class="num">${new Date(e.ratedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
+      <td>${esc(e.name)}</td><td class="n"><b style="color:${lvlColor(ptsLevel(e.points))}">${e.points}</b></td><td>${esc(e.group)}${e.load && e.load !== '–' ? ' · ' + esc(e.load) : ''}</td>
+      <td class="n">${e.modelPoints != null ? fmtNum(e.modelPoints) : '–'}</td><td class="n">${e.height30_m != null ? fmtNum(e.height30_m, 2) + ' m' : '–'}</td><td class="n">${e.waveSpeed_kmh != null ? fmtNum(e.waveSpeed_kmh) + ' km/h' : '–'}</td><td class="n">${e.cargoTonnes != null ? e.cargoTonnes.toLocaleString('de-DE') + ' t' : '–'}</td>
+      <td><button type="button" data-del="${e.id}" title="Bewertung löschen">✕</button></td></tr>`).join('')}
   </tbody></table>`;
-  $('logTable').querySelectorAll('button[data-del]').forEach((b) => b.onclick = async () => {
+  $('rateTable').querySelectorAll('button[data-del]').forEach((b) => b.onclick = async () => {
     if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Löschen?'; return; }
-    await fetch('/api/logbuch/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' });
-    await load(); loadLogTable();
+    await fetch('/api/bewertung/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' });
+    await load(); loadRateTable();
   });
 }
 
@@ -843,10 +844,10 @@ function renderMap() {
   const forecast = new Map((rvMode ? data.revierVessels : data.vessels).map((v) => [v.mmsi, v]));
   for (const p of data.allPositions) {
     const v = forecast.get(p.mmsi);
-    const lvl = v ? (rvMode ? v.wake.ratingLevel : v.ratingLevel) : 0;
+    const lvl = v ? (rvMode ? ptsLevel(v.points.points) : v.ratingLevel) : 0;
     const color = v ? lvlColor(lvl) : '#4b6a70';
     const m = L.marker([p.lat, p.lon], { icon: shipIcon(color, p.cog, v ? 26 : 18), zIndexOffset: v ? 1000 : 0 });
-    m.bindTooltip(v ? (rvMode ? `<b>${esc(v.name)}</b><br>Revier ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} · ~${fmtNum(v.wake.heights[0].h, 2)} m · ${v.wake.rating}` : `<b>${esc(v.name)}</b><br>Welle ${fmtTime(v.waveAt)} · ~${fmtNum(v.waveHeight_m, 2)} m`) : esc(p.name ?? 'MMSI ' + p.mmsi));
+    m.bindTooltip(v ? (rvMode ? `<b>${esc(v.name)}</b><br>Revier ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} · ${v.points.points}/10 · ~${fmtNum(v.wake.heights[0].h, 2)} m` : `<b>${esc(v.name)}</b><br>Welle ${fmtTime(v.waveAt)} · ~${fmtNum(v.waveHeight_m, 2)} m`) : esc(p.name ?? 'MMSI ' + p.mmsi));
     m.on('click', () => { if (v) { openMmsi = v.mmsi; rvMode ? renderListRevier() : renderList(); document.querySelector(`.item[data-mmsi="${v.mmsi}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
     shipLayer.addLayer(m);
   }
@@ -872,9 +873,9 @@ function checkNotify() {
   if (mode === 'revier' && data.revier) {
     for (const v of data.revierVessels) {
       const s = (Date.parse(v.revier.entryAt) - Date.now()) / 1000;
-      if (v.wake.ratingLevel >= min && s > 0 && s < 600 && !notified.has('r' + v.mmsi)) {
+      if (v.points.points >= Math.max(5, Number($('filter').value)) && s > 0 && s < 600 && !notified.has('r' + v.mmsi)) {
         notified.add('r' + v.mmsi);
-        new Notification(`${v.wake.rating}: ${v.name} in ${Math.round(s / 60)} min im Revier`, { body: `~${fmtNum(v.wake.heights[0].h, 2)} m bei ${v.wake.heights[0].d} m · Welle ${fmtNum(v.wake.heckSpeed_kmh)} km/h · ${dirLabel(v.direction).t}`, tag: 'r' + v.mmsi });
+        new Notification(`${v.points.points}/10: ${v.name} in ${Math.round(s / 60)} min im Revier`, { body: `~${fmtNum(v.wake.heights[0].h, 2)} m bei ${v.wake.heights[0].d} m · Welle ${fmtNum(v.wake.heckSpeed_kmh)} km/h · ${dirLabel(v.direction).t}`, tag: 'r' + v.mmsi });
         navigator.vibrate?.([200, 100, 200]);
       }
     }

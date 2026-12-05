@@ -41,7 +41,7 @@ export function loadConfig(path = join(ROOT, 'config.json')) {
  */
 export function createApp(config, { logbookFile, settingsFile, memoryFile, forecastFile } = {}) {
   const storage = fileStorage({
-    logbuch: logbookFile ?? join(ROOT, config.logbook.file),
+    bewertungen: logbookFile ?? join(ROOT, 'data/bewertungen.json'),
     schiffe: memoryFile ?? join(ROOT, config.shipMemory.file),
     einstellungen: settingsFile ?? join(ROOT, config.settingsFile ?? 'data/einstellungen.json'),
     vorhersagen: forecastFile ?? (logbookFile ? join(dirname(logbookFile), 'vorhersagen.json') : join(ROOT, 'data/vorhersagen.json')),
@@ -70,7 +70,7 @@ export function createApp(config, { logbookFile, settingsFile, memoryFile, forec
         const r = core.handleApi(req.method, path, Object.fromEntries(url.searchParams), body);
         if (!r) { res.writeHead(404); return res.end(); }
         if (r.text != null) {
-          res.writeHead(r.status, { 'Content-Type': r.type, 'Content-Disposition': path.endsWith('.csv') ? 'attachment; filename="wellen-logbuch.csv"' : 'inline' });
+          res.writeHead(r.status, { 'Content-Type': r.type, 'Content-Disposition': path.endsWith('.csv') ? 'attachment; filename="schiffsbewertungen.csv"' : 'inline' });
           return res.end(r.text);
         }
         return json(res, r.status, r.json);

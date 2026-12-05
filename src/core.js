@@ -8,7 +8,7 @@ import { GaugeService } from './pegel.js';
 import { forecastVessel, environmentSummary } from './model.js';
 import { RiverProfiles } from './profile.js';
 import { ShipMemory } from './shipmemory.js';
-import { Logbook } from './logbook.js';
+import { Ratings } from './ratings.js';
 
 export function createCore(config, { riverData, profilesData, storage, offlineGauge = false, createProvider }) {
   const river = new River(riverData.coordinates, config.river.kmAnchor);
@@ -28,12 +28,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     intervalMin: config.gauge.refreshMinutes,
     offline: offlineGauge,
   });
-  const logbook = new Logbook({
-    storage,
-    priorWeight: config.logbook.priorWeight,
-    defaultSigma: config.model.defaultSigma,
-    maxAgeDays: config.logbook.maxAgeDays,
-  });
+  const ratings = new Ratings({ storage });
   // Revier als Linie auf der Karte
   const revierLine = [];
   if (profiles.revier) {
@@ -56,7 +51,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     memory.save();
     storage.write('vorhersagen', { items: [...lastForecast.values()] });
   }
-  const ctx = { profiles, memory, revier: profiles.revier, wake: config.wake, directions: config.directions ?? null, calibrate: (key) => logbook.factorFor(key) };
+  const ctx = { profiles, memory, revier: profiles.revier, wake: config.wake, directions: config.directions ?? null };
 
   function setSpot({ lat, lon, name }) {
     const p = river.project(lat, lon);
@@ -81,6 +76,8 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       .sort((a, b) => Date.parse(a.waveAt) - Date.parse(b.waveAt));
     const exclusionCounts = {};
     for (const r of results) if (r.excluded) exclusionCounts[r.excluded] = (exclusionCounts[r.excluded] ?? 0) + 1;
+    // Punkte 0–10: eure Bewertungen (dieses Schiff, ähnliche Schiffe), sonst die Rechnung
+    for (const r of upcoming) if (r.wake) r.points = ratings.expected(r, r.wake.modelPoints);
     for (const r of upcoming) lastForecast.set(r.mmsi, { ...r, gaugeCm: g.gaugeCm });
     for (const [k, r] of lastForecast) if (now - relevantAt(r) > 4 * 3600000) lastForecast.delete(k);
     persist(now);
@@ -90,7 +87,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const revierList = upcoming
       .filter((r) => r.revier && r.wake && Date.parse(r.revier.exitAt) > now)
       .sort((a, b) => Date.parse(a.revier.entryAt) - Date.parse(b.revier.entryAt));
-    const bestRide = [...revierList].sort((a, b) => b.wake.score - a.wake.score)[0] ?? null;
+    const bestRide = [...revierList].sort((a, b) => b.points.exact - a.points.exact || b.wake.score - a.wake.score)[0] ?? null;
     const best = [...future].sort((a, b) => b.waveHeight_m - a.waveHeight_m)[0] ?? null;
     const others = store.list()
       .filter((v) => v.position && now - v.position.t < config.model.staleAfterSec * 1000)
@@ -120,22 +117,22 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       directions: config.directions ?? ['upstream', 'downstream'],
       allPositions: others,
       exclusionCounts,
-      logbook: { ...logbook.summary(), candidates: logCandidates(now) },
+      ratings: { ...ratings.summary(), candidates: rateCandidates(now), recent: ratings.recent(5) },
     };
   }
 
-  /** Schiffe, deren Welle gerade durch ist und noch nicht eingetragen wurde. */
-  function logCandidates(now) {
-    const logged = logbook.entries.filter((e) => now - Date.parse(e.observedAt) < 5 * 3600000);
+  /** Schiffe zum Bewerten: gerade im Revier oder in den letzten 3 Stunden durch, noch nicht bewertet. */
+  function rateCandidates(now) {
+    const rated = ratings.entries.filter((e) => now - Date.parse(e.ratedAt) < 8 * 3600000);
     return [...lastForecast.values()]
       .filter((r) => {
         const start = r.revier ? Date.parse(r.revier.entryAt) : Date.parse(r.waveAt);
-        return start < now + 3 * 60000 && relevantAt(r) > now - 3 * 3600000;
+        return start < now + 2 * 60000 && relevantAt(r) > now - 3 * 3600000;
       })
-      .filter((r) => !logged.some((e) => e.mmsi === r.mmsi && Math.abs(Date.parse(e.observedAt) - relevantAt(r)) < 60 * 60000))
+      .filter((r) => !rated.some((e) => e.mmsi === r.mmsi))
       .sort((a, b) => relevantAt(b) - relevantAt(a))
-      .slice(0, 8)
-      .map((r) => ({ mmsi: r.mmsi, name: r.name, waveAt: r.waveAt, revier: r.revier, direction: r.direction, category: r.category, loadClass: r.loadClass, waveHeight_m: r.waveHeight_m, wake: r.wake ? { heights: r.wake.heights, rating: r.wake.rating, ratingLevel: r.wake.ratingLevel, heckSpeed_kmh: r.wake.heckSpeed_kmh } : null }));
+      .slice(0, 6)
+      .map((r) => ({ mmsi: r.mmsi, name: r.name, category: r.category, loadClass: r.loadClass, length: r.length, revier: r.revier, waveAt: r.waveAt, points: r.points ?? null }));
   }
 
   /** Zeitpunkt, an dem ein Schiff für dich „durch“ ist: Revier verlassen bzw. Welle am Spot. */
@@ -143,12 +140,10 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return r.revier ? Date.parse(r.revier.exitAt) : Date.parse(r.waveAt);
   }
 
-  function logEntry({ mmsi, observed_m, note, distance_m, caught, rideSec }) {
+  function rate({ mmsi, points }) {
     const f = lastForecast.get(String(mmsi));
-    if (!f) throw new Error('Für dieses Schiff liegt keine Vorhersage mehr vor (älter als 4 Stunden).');
-    const withDistance = distance_m != null && distance_m !== '';
-    const t = withDistance && f.revier ? Math.min(Date.now(), Date.parse(f.revier.exitAt)) : Math.min(Date.now(), Date.parse(f.waveAt));
-    return logbook.add(f, observed_m, { note, observedAt: new Date(t).toISOString(), gaugeCm: f.gaugeCm, spot: { lat: config.spot.lat, lon: config.spot.lon }, distance_m, caught, rideSec });
+    if (!f) throw new Error('Zu diesem Schiff liegen keine Daten mehr vor (älter als 4 Stunden).');
+    return ratings.add(f, points);
   }
 
   /**
@@ -165,19 +160,19 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       const sec = profiles.at(km);
       return { status: 200, json: { ...sec.toJSON(gauge.state.gaugeCm), riverKm: sec.riverKm, gaugeCm: gauge.state.gaugeCm, spotOffset: Math.abs(spotProjection.km - sec.riverKm) < 0.4 ? spotProjection.offset : null, all: profiles.sections.map((x) => x.riverKm) } };
     }
-    if (path === '/api/logbuch' && method === 'GET') return { status: 200, json: { summary: logbook.summary(), entries: logbook.recent(500) } };
-    if (path === '/api/logbuch' && method === 'POST') {
-      try { const entry = logEntry(body); persist(Date.now(), true); return { status: 201, json: { ok: true, entry, summary: logbook.summary() } }; }
+    if (path === '/api/bewertungen' && method === 'GET') return { status: 200, json: { summary: ratings.summary(), entries: ratings.recent(1000) } };
+    if (path === '/api/bewertung' && method === 'POST') {
+      try { const entry = rate(body); persist(Date.now(), true); return { status: 201, json: { ok: true, entry } }; }
       catch (e) { return { status: 400, json: { ok: false, error: e.message } }; }
     }
-    if (path.startsWith('/api/logbuch/') && method === 'DELETE') {
-      const ok = logbook.remove(decodeURIComponent(path.slice('/api/logbuch/'.length)));
+    if (path.startsWith('/api/bewertung/') && method === 'DELETE') {
+      const ok = ratings.remove(decodeURIComponent(path.slice('/api/bewertung/'.length)));
       return { status: ok ? 200 : 404, json: { ok } };
     }
-    if (path === '/api/logbuch.csv') return { status: 200, text: '\ufeff' + logbook.toCSV(), type: 'text/csv; charset=utf-8' };
-    if (path === '/api/logbuch.json') return { status: 200, json: { app: 'rheinwelle', version: 1, entries: logbook.entries }, };
-    if (path === '/api/logbuch/import' && method === 'POST') {
-      try { const n = logbook.importEntries(body?.entries); return { status: 200, json: { ok: true, imported: n, summary: logbook.summary() } }; }
+    if (path === '/api/bewertungen.csv') return { status: 200, text: '\ufeff' + ratings.toCSV(), type: 'text/csv; charset=utf-8' };
+    if (path === '/api/bewertungen.json') return { status: 200, json: { app: 'rheinwelle', typ: 'bewertungen', version: 1, entries: ratings.entries } };
+    if (path === '/api/bewertungen/import' && method === 'POST') {
+      try { const n = ratings.importEntries(body?.entries); return { status: 200, json: { ok: true, imported: n } }; }
       catch (e) { return { status: 400, json: { ok: false, error: e.message } }; }
     }
     if (path === '/api/spot' && method === 'POST') {
@@ -189,5 +184,5 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  return { provider, gauge, store, river, profiles, memory, logbook, board, logEntry, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
+  return { provider, gauge, store, river, profiles, memory, ratings, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
 }
