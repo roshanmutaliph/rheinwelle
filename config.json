@@ -93,11 +93,6 @@
     "defaultSigma": 0.45,
     "draughtLoadedConvoy_m": 3.6
   },
-  "logbook": {
-    "file": "data/logbuch.json",
-    "priorWeight": 5,
-    "maxAgeDays": 730
-  },
   "settingsFile": "data/einstellungen.json",
   "shipMemory": {
     "file": "data/schiffe.json",

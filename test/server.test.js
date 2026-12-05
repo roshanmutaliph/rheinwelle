@@ -22,18 +22,17 @@ test('Demo: Board, Logbuch-Eintrag und Kalibrierung über die API', async () => 
     assert.equal(b.spot.inFairway, true);
     assert.ok(b.vessels.every((x) => x.direction === 'upstream') && b.revierVessels.every((x) => x.direction === 'upstream'), 'nur Bergfahrer');
 
-    // Eintrag für ein Schiff mit Vorhersage
-    const res = await fetch(`${base}/api/logbuch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mmsi: v.mmsi, observed_m: v.rawHeight_m * 2, note: 'Test' }) });
+    // Bewertung 0–10 für ein Schiff im Revier
+    const rv = b.revierVessels[0];
+    assert.ok(rv && rv.wake && rv.points, 'Revierliste mit Punkten');
+    const res = await fetch(`${base}/api/bewertung`, { method: 'POST', body: JSON.stringify({ mmsi: rv.mmsi, points: 9 }) });
     assert.equal(res.status, 201);
-    const j = await res.json();
-    assert.equal(j.summary.entries, 1);
-
     const b2 = await (await fetch(`${base}/api/board`)).json();
-    const same = b2.vessels.find((x) => x.mmsi === v.mmsi);
-    if (same) assert.ok(same.calibration.factor > 1.1, `Faktor ${same.calibration.factor}`);
-
-    // Unbekanntes Schiff
-    const bad = await fetch(`${base}/api/logbuch`, { method: 'POST', body: JSON.stringify({ mmsi: '1', observed_m: 0.3 }) });
+    const same = b2.revierVessels.find((x) => x.mmsi === rv.mmsi);
+    if (same) assert.equal(same.points.basis, 'dieses Schiff');
+    assert.equal(b2.ratings.entries, 1);
+    assert.ok(!b2.ratings.candidates.some((c) => c.mmsi === rv.mmsi), 'bewertetes Schiff verschwindet aus der Liste');
+    const bad = await fetch(`${base}/api/bewertung`, { method: 'POST', body: JSON.stringify({ mmsi: '1', points: 5 }) });
     assert.equal(bad.status, 400);
 
     // Spot verschieben: ans Stammheimer Ufer ok, an Land nicht
@@ -47,17 +46,8 @@ test('Demo: Board, Logbuch-Eintrag und Kalibrierung über die API', async () => 
     assert.equal(b3.spot.inFairway, false);
     assert.ok(b3.spot.depth_m < 2);
 
-    // Mitsurfen-Eintrag mit Abstand, erwischt und Fahrtdauer
-    const rv = b.revierVessels[0];
-    assert.ok(rv && rv.wake, 'Revierliste gefüllt');
-    const res2 = await fetch(`${base}/api/logbuch`, { method: 'POST', body: JSON.stringify({ mmsi: rv.mmsi, observed_m: 0.3, distance_m: 40, caught: true, rideSec: 45 }) });
-    const j2 = await res2.json();
-    assert.equal(res2.status, 201, j2.error);
-    assert.equal(j2.entry.mode, 'mitsurfen');
-    assert.equal(j2.summary.caught, 1);
-
-    const csv = await (await fetch(`${base}/api/logbuch.csv`)).text();
-    assert.match(csv, /observed_m/);
+    const csv = await (await fetch(`${base}/api/bewertungen.csv`)).text();
+    assert.match(csv, /points/);
   } finally {
     app.provider.stop?.();
     app.server.close();

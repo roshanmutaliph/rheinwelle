@@ -540,6 +540,8 @@ export function forecastVessel(vessel, spot, env, ctx, m, now = Date.now()) {
         rating: rr.label,
         ratingLevel: rr.level,
         score: rr.score,
+        // Rechnung in Punkte 0–10 umgerechnet (Höhe + Wellentempo); eure Bewertungen verfeinern das
+        modelPoints: Math.round(clamp((rr.score / 1.4) * 9, 0, 10) * 10) / 10, // 9 = Maximum der Rechnung, die 10 vergebt ihr
       };
     }
   }

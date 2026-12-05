@@ -22,7 +22,7 @@ Die App gibt es in zwei Varianten mit derselben Oberfläche.
 
 **1. Im Browser (GitHub Pages)**, zum Teilen mit Freunden: Der Ordner `docs/` ist eine fertige Webseite.
 - Jedes Gerät holt sich die Schiffsdaten selbst live von Open Waters und den Pegel von PEGELONLINE. Gerechnet wird auf dem Gerät.
-- Logbuch, Spot und Schiffsgedächtnis speichert jeder in seinem eigenen Browser. Mit „Sicherung herunterladen / einspielen“ kann man Logbücher austauschen.
+- Bewertungen, Spot und Schiffsgedächtnis speichert jeder in seinem eigenen Browser. Mit „Sicherung herunterladen / einspielen“ kann man Bewertungen austauschen.
 - Die App sammelt nur, solange sie geöffnet ist. Beim Öffnen holt sie sich sofort ein Gesamtbild der Schiffe der letzten 30 Minuten.
 - Zum Ausprobieren ohne echte Daten: Adresse mit `?demo` am Ende aufrufen.
 
@@ -197,26 +197,16 @@ Auslastung = (Tiefgang − leer) / (voll − leer)
 
 Für die Welle zählt übrigens nicht die Tonnage, sondern der Tiefgang selbst. Er bestimmt, wie viel Querschnitt das Schiff ins Wasser drückt und wie nah es dem Grund kommt.
 
-## Wellen-Logbuch (Selbstkalibrierung)
+## Schiffe bewerten (0–10 Punkte)
 
-Sobald ein Schiff ins Revier kommt, erscheint es im Abschnitt **Wellen-Logbuch** und bleibt dort 3 Stunden stehen.
-1. Zuerst wählst du den **Abstand zum Schiff**, **erwischt ja/nein** und optional die **Fahrtdauer**.
-2. Dann tippst du auf die Höhe.
+Sobald ein Schiff ins Revier kommt, erscheint es unter **Schiffe bewerten** und bleibt dort 3 Stunden stehen. Bewertet wird mit einem Tipp: **0** = nichts, **10** = perfekt. Für 10 Minuten lässt sich das rückgängig machen.
 
-Mit Abstand wird mit der Revier-Vorhersage in genau diesem Abstand verglichen, ohne Abstand („am Spot“) mit der Spot-Vorhersage. Gespeichert wird in `data/logbuch.json`, zusammen mit allem, was die Rechnung wusste (Geschwindigkeit, Tiefgang, Ladung, Pegel). Notizen sind optional. Faustregel im Stehen: Knöchel ≈ 0,1 m, Wade ≈ 0,3 m, Knie ≈ 0,5 m.
+Aus den Bewertungen entstehen die Punkte, mit denen kommende Schiffe angekündigt werden:
+1. **Dieses Schiff wurde schon bewertet (★):** Sein Durchschnitt zählt am meisten.
+2. **Ähnliche Schiffe** (gleiche Gruppe und Beladung) wurden bewertet: Ihr Durchschnitt zieht die Rechnung in seine Richtung. Bei wenigen Bewertungen ist der Effekt klein.
+3. **Noch nichts bewertet:** Es zählt die Rechnung aus Wellenhöhe und Wellentempo. Sie vergibt höchstens 9 Punkte, die 10 vergebt ihr.
 
-Die App lernt daraus **Korrekturfaktoren** in einer Hierarchie:
-
-```
-alle Wellen → Schiffsgruppe → + Fahrtrichtung → + Beladung
-```
-
-- Wenige Einträge in einer Untergruppe ziehen deren Faktor nur ein Stück vom übergeordneten Wert weg (Shrinkage, `logbook.priorWeight`).
-- Nach etwa 10 Einträgen je Gruppe passt die Vorhersage zu deinem Spot.
-- Die angezeigte Abweichung ist kreuzvalidiert: Jeder Eintrag wird mit Faktoren vorhergesagt, die ohne ihn gelernt wurden.
-- Die Spanne (z. B. 0,25–0,45 m) wird aus deinen Einträgen geschätzt.
-
-Unter „Alle Einträge“ kannst du Einträge löschen oder alles als CSV exportieren.
+Die Bewertungen liegen im Browser (bzw. beim Server in `data/bewertungen.json`). Unter „Alle Bewertungen“ gibt es CSV-Export, Sicherung und Import, um Bewertungen von Freunden zu übernehmen.
 
 ## An deinen Spot anpassen
 
@@ -241,7 +231,7 @@ src/nmea.js                AIS-Decoder (Funksätze → Position, Name, Maße, An
 src/river.js               Rhein-Achse, Rhein-km, seitlicher Abstand
 src/profile.js             Querprofil, Tiefen beim aktuellen Pegel
 src/model.js               Wellen- und Zeitberechnung (BAW GBB 2010)
-src/logbook.js             Wellen-Logbuch und Kalibrierung
+src/ratings.js             Schiffsbewertungen 0–10 und Punkte-Erwartung
 src/pegel.js               Pegel Köln von PEGELONLINE
 data/rhein.json            Rhein-Achse Bonn–Düsseldorf (© OpenStreetMap-Mitwirkende, ODbL)
 data/querprofile.json      5 Querprofile im Revier (aus Inland ENC der WSV)
