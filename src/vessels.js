@@ -24,7 +24,8 @@ export class VesselStore {
   ingest(msg, t = Date.now()) {
     if (!msg || !msg.mmsi) return;
     this.messageCount++;
-    this.lastMessageAt = t;
+    // neueste Meldung merken (ältere Positionen aus dem Gesamtbild dürfen das nicht zurücksetzen)
+    if (t <= Date.now() + 5000 && (this.lastMessageAt == null || t > this.lastMessageAt)) this.lastMessageAt = t;
     const v = this.get(msg.mmsi);
     if (msg.name) v.name = msg.name;
     if (msg.shipType != null && msg.shipType !== 0) v.shipType = msg.shipType;
