@@ -9,6 +9,7 @@ import { forecastVessel, environmentSummary } from './model.js';
 import { RiverProfiles } from './profile.js';
 import { ShipMemory } from './shipmemory.js';
 import { Ratings } from './ratings.js';
+import { Passages } from './passages.js';
 
 export function createCore(config, { riverData, profilesData, storage, offlineGauge = false, createProvider }) {
   const river = new River(riverData.coordinates, config.river.kmAnchor);
@@ -29,6 +30,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     offline: offlineGauge,
   });
   const ratings = new Ratings({ storage });
+  const passages = new Passages({ storage, river, revier: profiles.revier, config });
   // Revier als Linie auf der Karte
   const revierLine = [];
   if (profiles.revier) {
@@ -49,6 +51,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     if (!storage || (!force && now - lastSave < 60000)) return;
     lastSave = now;
     memory.save();
+    passages.save();
     storage.write('vorhersagen', { items: [...lastForecast.values()] });
   }
   const ctx = { profiles, memory, revier: profiles.revier, wake: config.wake, directions: config.directions ?? null };
@@ -79,6 +82,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     // Punkte 0–10: eure Bewertungen (dieses Schiff, ähnliche Schiffe), sonst die Rechnung
     for (const r of upcoming) if (r.wake) r.points = ratings.expected(r, r.wake.modelPoints);
     for (const r of upcoming) lastForecast.set(r.mmsi, { ...r, gaugeCm: g.gaugeCm });
+    for (const r of upcoming) passages.fromForecast(r, now);
     for (const [k, r] of lastForecast) if (now - relevantAt(r) > 4 * 3600000) lastForecast.delete(k);
     persist(now);
 
@@ -117,22 +121,20 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       directions: config.directions ?? ['upstream', 'downstream'],
       allPositions: others,
       exclusionCounts,
-      ratings: { ...ratings.summary(), candidates: rateCandidates(now), recent: ratings.recent(5) },
+      ratings: { ...ratings.summary(), candidates: passageList(3, now), recent: ratings.recent(5) },
     };
   }
 
-  /** Schiffe zum Bewerten: gerade im Revier oder in den letzten 3 Stunden durch, noch nicht bewertet. */
-  function rateCandidates(now) {
-    const rated = ratings.entries.filter((e) => now - Date.parse(e.ratedAt) < 8 * 3600000);
-    return [...lastForecast.values()]
-      .filter((r) => {
-        const start = r.revier ? Date.parse(r.revier.entryAt) : Date.parse(r.waveAt);
-        return start < now + 2 * 60000 && relevantAt(r) > now - 3 * 3600000;
-      })
-      .filter((r) => !rated.some((e) => e.mmsi === r.mmsi))
-      .sort((a, b) => relevantAt(b) - relevantAt(a))
-      .slice(0, 6)
-      .map((r) => ({ mmsi: r.mmsi, name: r.name, category: r.category, loadClass: r.loadClass, length: r.length, revier: r.revier, waveAt: r.waveAt, points: r.points ?? null }));
+  /** Vorbeifahrten der letzten Stunden, mit eurer Bewertung (falls schon bewertet). */
+  function passageList(hours, now = Date.now()) {
+    const dirs = config.directions ?? null;
+    return passages.list(hours, now)
+      .filter((p) => !dirs || p.direction === 'unknown' || dirs.includes(p.direction))
+      .map((p) => {
+        const r = ratings.findFor(p.mmsi, p.passedAt);
+        const exp = ratings.expected(p, p.modelPoints ?? 5);
+        return { ...p, rating: r ? { id: r.id, points: r.points } : null, shipAvg: exp.shipAvg, shipN: exp.shipN };
+      });
   }
 
   /** Zeitpunkt, an dem ein Schiff für dich „durch“ ist: Revier verlassen bzw. Welle am Spot. */
@@ -140,10 +142,20 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return r.revier ? Date.parse(r.revier.exitAt) : Date.parse(r.waveAt);
   }
 
-  function rate({ mmsi, points }) {
-    const f = lastForecast.get(String(mmsi));
-    if (!f) throw new Error('Zu diesem Schiff liegen keine Daten mehr vor (älter als 4 Stunden).');
-    return ratings.add(f, points);
+  /** Bewertung für eine Vorbeifahrt anlegen oder ändern. */
+  function rate({ mmsi, points, passedAt }) {
+    mmsi = String(mmsi);
+    const p = passages.find(mmsi, passedAt);
+    const f = lastForecast.get(mmsi);
+    if (!p && !f) throw new Error('Zu diesem Schiff liegen keine Daten mehr vor.');
+    const when = p?.passedAt ?? f?.revier?.exitAt ?? f?.waveAt;
+    const existing = ratings.findFor(mmsi, when);
+    if (existing) return ratings.update(existing.id, points);
+    const base = p
+      ? { mmsi, name: p.name, category: p.category, loadClass: p.loadClass, direction: p.direction, passedAt: p.passedAt, length: p.length, draught: p.draught, cargoTonnes: p.cargoTonnes, speedThroughWaterKnots: p.stwKnots ?? null,
+          wake: p.modelPoints != null ? { modelPoints: p.modelPoints, heights: [{ h: p.height30_m }], heckSpeed_kmh: p.waveSpeed_kmh } : null }
+      : { ...f, passedAt: when };
+    return ratings.add({ ...base, gaugeCm: f?.gaugeCm ?? gauge.state.gaugeCm }, points);
   }
 
   /**
@@ -159,6 +171,18 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       const km = Number(query.km) || spotProjection.km;
       const sec = profiles.at(km);
       return { status: 200, json: { ...sec.toJSON(gauge.state.gaugeCm), riverKm: sec.riverKm, gaugeCm: gauge.state.gaugeCm, spotOffset: Math.abs(spotProjection.km - sec.riverKm) < 0.4 ? spotProjection.offset : null, all: profiles.sections.map((x) => x.riverKm) } };
+    }
+    if (path === '/api/passagen' && method === 'GET') {
+      const hours = Math.min(48, Math.max(1, Number(query.hours) || 48));
+      return { status: 200, json: { items: passageList(hours), status: passages.status } };
+    }
+    if (path === '/api/passagen/nachladen' && method === 'POST') {
+      if (config.provider === 'demo') {
+        passages.status = { running: false, checked: 0, total: 0, found: 0, finishedAt: null, error: 'im Demo-Modus nicht verfügbar' };
+      } else {
+        passages.loadHistory({ directions: config.directions ?? null }).then(() => persist(Date.now(), true));
+      }
+      return { status: 202, json: { status: passages.status } };
     }
     if (path === '/api/bewertungen' && method === 'GET') return { status: 200, json: { summary: ratings.summary(), entries: ratings.recent(1000) } };
     if (path === '/api/bewertung' && method === 'POST') {
@@ -184,5 +208,5 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  return { provider, gauge, store, river, profiles, memory, ratings, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
+  return { provider, gauge, store, river, profiles, memory, ratings, passages, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
 }

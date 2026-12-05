@@ -39,7 +39,7 @@ export class Ratings {
     const entry = {
       id: globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
       ratedAt,
-      passedAt: forecast.revier?.exitAt ?? forecast.waveAt ?? null,
+      passedAt: forecast.passedAt ?? forecast.revier?.exitAt ?? forecast.waveAt ?? null,
       mmsi: forecast.mmsi,
       name: forecast.name,
       group: forecast.category,
@@ -59,6 +59,24 @@ export class Ratings {
     this.index();
     this.save();
     return entry;
+  }
+
+  /** Bewertung derselben Vorbeifahrt (gleiches Schiff, ±3 h) – für „ändern“. */
+  findFor(mmsi, passedAt) {
+    const t = Date.parse(passedAt);
+    return this.entries.find((e) => e.mmsi === mmsi && e.passedAt && Math.abs(Date.parse(e.passedAt) - t) < 3 * 3600000) ?? null;
+  }
+
+  update(id, points) {
+    const p = Number(points);
+    if (!Number.isInteger(p) || p < 0 || p > 10) throw new Error('Bitte 0 bis 10 Punkte vergeben.');
+    const e = this.entries.find((x) => x.id === id);
+    if (!e) return null;
+    e.points = p;
+    e.ratedAt = new Date().toISOString();
+    this.index();
+    this.save();
+    return e;
   }
 
   remove(id) {
