@@ -134,7 +134,6 @@ H_Sek = A_W · f_cr · (v_S²/g)^(4/3) · u′^(−1/3)        (GBB 5-56)
 - Am Heck überlagern sich beide Systeme: `H = H_Heck + ½ · H_Sek` (GBB, auf der sicheren Seite).
 - Im flachen Wasser steilen die Wellen auf: Bugwellen nach linearer Wellentheorie, die lange Heckwelle nach Green.
 - Höher als 0,78 × Wassertiefe wird keine Welle, sie bricht vorher.
-- Zum Schluss kommt der Faktor aus deinem Wellen-Logbuch.
 
 Daraus folgt, was Foiler aus Erfahrung kennen:
 - **Bergfahrer nahe ihrer Grenzgeschwindigkeit** machen die besten Wellen, vor allem bei Niedrigwasser, weil dort v_krit sinkt.
@@ -151,7 +150,7 @@ Daraus folgt, was Foiler aus Erfahrung kennen:
 - Wind
 - Schiffe, die ihre Fahrspur ändern
 
-Ohne Logbuch ist mit ±40–50 % zu rechnen. Die Ankunftszeit ist typischerweise auf ±1–3 Minuten genau, solange das Schiff sein Tempo hält.
+Bei der Höhe ist mit ±40–50 % zu rechnen; eure Punkte-Bewertungen gleichen das für die Ankündigung aus. Die Ankunftszeit ist typischerweise auf ±1–3 Minuten genau, solange das Schiff sein Tempo hält.
 
 ## Mitsurfen im Revier
 
@@ -212,7 +211,7 @@ Die Bewertungen liegen im Browser (bzw. beim Server in `data/bewertungen.json`).
 
 - **Spot setzen:** In der App unter der Karte auf **„Spot auf der Karte setzen“** tippen und dann auf die Stelle, an der du fährst. Gespeichert wird in `data/einstellungen.json`. Der voreingestellte Punkt liegt mitten in der Fahrrinne; für die Wellenhöhe zählt aber der Abstand Bordwand → du.
 - Querprofile gibt es für Rhein-km 692–696. Für einen anderen Abschnitt braucht es neue Profile in `data/querprofile.json`.
-- **`config.json → model.calibration`:** fester Zusatzfaktor auf alles, normalerweise 1. Das Logbuch ist der bessere Weg.
+- **`config.json → model.calibration`:** fester Zusatzfaktor auf alles, normalerweise 1.
 - **`model.ratings`:** ab welcher Höhe eine Welle „brauchbar“, „gut“ usw. heißt.
 - **`model.draughtEmpty_m` / `draughtLoaded_m`** (und `…Convoy_m`): Tiefgang leer und beladen, aus dem die Beladung geschätzt wird.
 
@@ -244,7 +243,7 @@ test/                      Tests: npm test
 
 API: `GET /api/board`, `GET /api/profil`, `GET|POST /api/logbuch`, `DELETE /api/logbuch/<id>`, `GET /api/logbuch.csv`, `POST /api/spot`.
 
-Wenn du die App ins Internet stellst (z. B. auf einem Server), schütze sie mit einem Passwort: Logbuch und Spot sind ohne Anmeldung änderbar.
+Wenn du die App ins Internet stellst (z. B. auf einem Server), schütze sie mit einem Passwort: Bewertungen und Spot sind ohne Anmeldung änderbar.
 
 ## Sicherheit
 
