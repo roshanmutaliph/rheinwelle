@@ -77,6 +77,8 @@ export class Passages {
       beam: r.beam,
       draught: r.draught,
       cargoTonnes: r.cargoTonnes,
+      loadRatio: r.loadRatio,
+      gaugeCm: r.gaugeCm ?? null,
       direction: r.direction,
       passedAt: new Date((entry + exit) / 2).toISOString(),
       entryAt: r.revier.entryAt,
@@ -87,6 +89,22 @@ export class Passages {
       stwKnots: r.speedThroughWaterKnots,
       source: 'live',
     });
+  }
+
+  /**
+   * Fertige Live-Durchfahrten (Heck hat das Revier vor über einer Minute verlassen)
+   * genau einmal melden – für das fortlaufende Protokoll (durchfahrten-JJJJ.csv).
+   */
+  finalize(now, cb) {
+    let n = 0;
+    for (const p of this.items) {
+      if (p.source !== 'live' || p.logged || !p.exitAt) continue;
+      if (Date.parse(p.exitAt) > now - 60000) continue;
+      p.logged = true;
+      n++;
+      try { cb(p); } catch (e) { console.error('Durchfahrt nicht protokolliert:', e.message); }
+    }
+    return n;
   }
 
   list(hours = 48, now = Date.now()) {

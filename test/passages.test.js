@@ -55,3 +55,20 @@ test('Gleiche Fahrt wird nicht doppelt eingetragen, Live-Daten haben Vorrang, al
   ps.upsert({ mmsi: '2', name: 'B', passedAt: new Date(Date.now() - 50 * 3600000).toISOString(), source: 'live' });
   assert.equal(ps.list(48).length, 1);
 });
+
+test('Fertige Durchfahrten werden genau einmal ins Protokoll geschrieben', async () => {
+  const { passageRow, appendCsv } = await import('../server.js');
+  const { mkdtempSync, readFileSync: rf } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const ps = new Passages({ river, revier, config });
+  const now = Date.now();
+  ps.upsert({ mmsi: '1', name: 'LORELEI', category: 'Güterschiff', loadClass: 'beladen', length: 110, beam: 11.4, draught: 2.8, cargoTonnes: 1500, loadRatio: 0.8, direction: 'upstream', passedAt: new Date(now - 600000).toISOString(), exitAt: new Date(now - 300000).toISOString(), stwKnots: 7.5, waveSpeed_kmh: 13.9, height30_m: 0.33, modelPoints: 7.2, gaugeCm: 170, source: 'live' });
+  ps.upsert({ mmsi: '2', name: 'NOCH DRIN', passedAt: new Date(now).toISOString(), exitAt: new Date(now + 600000).toISOString(), source: 'live' });
+  const file = join(mkdtempSync(join(tmpdir(), 'rw-')), 'durchfahrten.csv');
+  assert.equal(ps.finalize(now, (p) => appendCsv(file, passageRow(p))), 1);
+  assert.equal(ps.finalize(now, (p) => appendCsv(file, passageRow(p))), 0);
+  const csv = rf(file, 'utf8');
+  assert.match(csv, /Datum;Uhrzeit;Schiff/);
+  assert.match(csv, /LORELEI;1;Berg;Güterschiff;beladen;110;11,4;2,8;1500;80;13,9;13,9;0,33;7,2;170/);
+});
