@@ -240,7 +240,22 @@ Der große Knopf **„Schiffe der letzten 48 Stunden bewerten“** führt auf ei
 Aus den Bewertungen entstehen die Punkte, mit denen kommende Schiffe angekündigt werden:
 1. **Dieses Schiff wurde schon bewertet (★):** Sein Durchschnitt zählt am meisten.
 2. **Ähnliche Schiffe** (gleiche Gruppe und Beladung) wurden bewertet: Ihr Durchschnitt zieht die Rechnung in seine Richtung. Bei wenigen Bewertungen ist der Effekt klein.
-3. **Noch nichts bewertet:** Es zählt die Rechnung aus Wellenhöhe und Wellentempo. Sie vergibt höchstens 9 Punkte, die 10 vergebt ihr.
+3. **Noch nichts bewertet:** Es zählt die Rechnung aus Wellenhöhe und Wellentempo, und zwar nach **Rang**: Jedes Schiff wird mit allen Schiffen der letzten 14 Tage verglichen (`src/scale.js`).
+
+| Punkte | Schiff ist besser als … |
+|---|---|
+| 10 | 98,5 % aller Schiffe |
+| 9 | 96 % |
+| 8 | 90 % |
+| 7 | 80 % |
+| 6 | 65 % |
+| 5 | die Hälfte (Durchschnitt) |
+| 4 | 35 % |
+| 3 | 20 % |
+| 2 | 10 % |
+| 1 | 4 % |
+
+Bei 60–80 Bergfahrern am Tag bekommen so etwa die 3 besten eine 9 oder 10. Solange die App noch keine 40 Schiffe gesehen hat, ergänzt eine Startverteilung die eigenen Daten.
 
 Die Bewertungen liegen im Browser (bzw. beim Server in `data/bewertungen.json`). Unter „Alle Bewertungen“ gibt es CSV-Export, Sicherung und Import, um Bewertungen von Freunden zu übernehmen.
 
