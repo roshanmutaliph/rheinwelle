@@ -16,6 +16,39 @@ AIS-Quelle ──► Server (Node.js) ──► /api/board ──► Webseite (H
 PEGELONLINE ─────┘  (Pegel, Abfluss, Wassertemperatur Köln)
 ```
 
+## Server auf einem Mac (empfohlen)
+
+Ein alter Mac kann die App rund um die Uhr laufen lassen. Er sammelt dann jede Durchfahrt, auch wenn keiner die Seite offen hat, und alle nutzen dieselben Bewertungen.
+
+**Einrichten:** Auf dem Mac das Terminal öffnen (Programme → Dienstprogramme → Terminal), diese Zeile einfügen und Enter drücken:
+
+```
+curl -fsSL https://raw.githubusercontent.com/roshanmutaliph/rheinwelle/main/mac/einrichten.sh | bash
+```
+
+Das Skript (`mac/einrichten.sh`) erledigt Folgendes:
+- Es legt Node.js in `~/Rheinwelle/node` ab, ohne Admin-Rechte.
+- Es lädt die App nach `~/Rheinwelle/app`.
+- Es richtet einen Hintergrunddienst ein. Der startet beim Anmelden, startet nach einem Absturz neu und hält den Mac am Netzteil wach.
+
+**Daten in Google Drive:** Ist „Google Drive für Desktop“ installiert und angemeldet, landen die Daten in `Meine Ablage/Rheinwelle`:
+
+| Datei | Inhalt |
+|---|---|
+| `durchfahrten-2026.csv` | jede Durchfahrt durchs Revier: Datum, Uhrzeit, Schiff, Richtung, Typ, Beladung, Maße, Tiefgang, geschätzte Ladung, Tempo, Wellentempo, Welle bei 30 m, Punkte der Rechnung, Pegel. Lässt sich direkt in Google Sheets öffnen. |
+| `bewertungen.csv` / `bewertungen.json` | alle Bewertungen |
+| `schiffe.json` | Schiffsgedächtnis (Leer- und Volltiefgang je Schiff) |
+| `passagen.json`, `vorhersagen.json`, `einstellungen.json` | Arbeitsdaten der App |
+
+Darf der Hintergrunddienst nicht in Google Drive schreiben, legt die App die Daten vorübergehend in `~/Rheinwelle/daten` ab und meldet das. Abhilfe: Systemeinstellungen → Datenschutz & Sicherheit → Festplattenvollzugriff → `~/Rheinwelle/node/bin/node` hinzufügen.
+
+**Update:** „Rheinwelle aktualisieren“ auf dem Schreibtisch doppelklicken. Die Daten bleiben erhalten.
+
+**Damit der Server zuverlässig läuft:**
+- Netzteil dranlassen und Deckel offen lassen.
+- Automatische Anmeldung einschalten (Systemeinstellungen → Benutzer:innen & Gruppen). Bei aktivem FileVault geht das nicht. Dann muss man sich nach einem Neustart einmal anmelden.
+- Protokoll: `~/Rheinwelle/logs/server.log`. Status: `http://localhost:8080/api/health`.
+
 ## Online ohne Server (GitHub Pages)
 
 Die App gibt es in zwei Varianten mit derselben Oberfläche.
@@ -238,6 +271,8 @@ src/ratings.js             Schiffsbewertungen 0–10 und Punkte-Erwartung
 src/pegel.js               Pegel Köln von PEGELONLINE
 data/rhein.json            Rhein-Achse Bonn–Düsseldorf (© OpenStreetMap-Mitwirkende, ODbL)
 data/querprofile.json      5 Querprofile im Revier (aus Inland ENC der WSV)
+mac/einrichten.sh          Einrichtung als Server auf einem Mac (Node.js, Dienst, Google-Drive-Ordner)
+src/passages.js            Durchfahrten der letzten 48 h (live + nachgeladen)
 data/schiffe.json          Schiffsgedächtnis (entsteht automatisch)
 src/shipmemory.js          Schiffsgedächtnis
 data/logbuch.json          deine Einträge (entsteht beim ersten Eintrag)

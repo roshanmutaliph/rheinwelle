@@ -11,7 +11,7 @@ import { ShipMemory } from './shipmemory.js';
 import { Ratings } from './ratings.js';
 import { Passages } from './passages.js';
 
-export function createCore(config, { riverData, profilesData, storage, offlineGauge = false, createProvider }) {
+export function createCore(config, { riverData, profilesData, storage, offlineGauge = false, createProvider, onPassage = null }) {
   const river = new River(riverData.coordinates, config.river.kmAnchor);
   const profiles = new RiverProfiles(profilesData);
   const memory = new ShipMemory({
@@ -82,7 +82,8 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     // Punkte 0–10: eure Bewertungen (dieses Schiff, ähnliche Schiffe), sonst die Rechnung
     for (const r of upcoming) if (r.wake) r.points = ratings.expected(r, r.wake.modelPoints);
     for (const r of upcoming) lastForecast.set(r.mmsi, { ...r, gaugeCm: g.gaugeCm });
-    for (const r of upcoming) passages.fromForecast(r, now);
+    for (const r of upcoming) passages.fromForecast({ ...r, gaugeCm: g.gaugeCm }, now);
+    if (onPassage && passages.finalize(now, onPassage)) persist(now, true);
     for (const [k, r] of lastForecast) if (now - relevantAt(r) > 4 * 3600000) lastForecast.delete(k);
     persist(now);
 

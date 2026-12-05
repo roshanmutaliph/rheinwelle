@@ -4,7 +4,7 @@
 // Es gibt auch eine Version ohne Server für GitHub Pages: siehe web/ und README.
 
 import { createServer } from 'node:http';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, appendFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, extname, dirname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,18 +40,38 @@ export function loadConfig(path = join(ROOT, 'config.json')) {
  * @param files  optionale Pfade für Tests: { logbookFile, settingsFile, memoryFile, forecastFile }
  */
 export function createApp(config, { logbookFile, settingsFile, memoryFile, forecastFile } = {}) {
+  // Ablage der gesammelten Daten. Auf dem Mac-Server zeigt DATA_DIR in den
+  // Google-Drive-Ordner (siehe mac/einrichten.sh); sonst der Ordner data/.
+  let dataDir = process.env.DATA_DIR || (logbookFile ? dirname(logbookFile) : join(ROOT, 'data'));
+  let dataWarning = null;
+  try {
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(join(dataDir, '.schreibtest'), new Date().toISOString());
+  } catch (e) {
+    // z. B. macOS verweigert dem Hintergrunddienst den Zugriff auf Google Drive
+    if (!process.env.FALLBACK_DATA_DIR) throw e;
+    dataWarning = `Kein Zugriff auf ${dataDir} (${e.code ?? e.message}) – Daten liegen vorübergehend in ${process.env.FALLBACK_DATA_DIR}`;
+    console.error(dataWarning);
+    dataDir = process.env.FALLBACK_DATA_DIR;
+    mkdirSync(dataDir, { recursive: true });
+  }
   const storage = fileStorage({
-    bewertungen: logbookFile ?? join(ROOT, 'data/bewertungen.json'),
-    schiffe: memoryFile ?? join(ROOT, config.shipMemory.file),
-    einstellungen: settingsFile ?? join(ROOT, config.settingsFile ?? 'data/einstellungen.json'),
-    vorhersagen: forecastFile ?? (logbookFile ? join(dirname(logbookFile), 'vorhersagen.json') : join(ROOT, 'data/vorhersagen.json')),
+    bewertungen: logbookFile ?? join(dataDir, 'bewertungen.json'),
+    schiffe: memoryFile ?? join(dataDir, 'schiffe.json'),
+    einstellungen: settingsFile ?? join(dataDir, 'einstellungen.json'),
+    passagen: join(dataDir, 'passagen.json'),
+    spurpruefung: join(dataDir, 'spurpruefung.json'),
+    vorhersagen: forecastFile ?? join(dataDir, 'vorhersagen.json'),
   });
+  const logPassage = (p) => appendCsv(join(dataDir, `durchfahrten-${p.passedAt.slice(0, 4)}.csv`), passageRow(p));
+  const writeRatingsCsv = () => { try { writeFileSync(join(dataDir, 'bewertungen.csv'), '\ufeff' + core.ratings.toCSV()); } catch (e) { console.error(e.message); } };
   const core = createCore(config, {
     riverData: JSON.parse(readFileSync(join(ROOT, config.river.file), 'utf8')),
     profilesData: JSON.parse(readFileSync(join(ROOT, config.river.profilesFile), 'utf8')),
     storage,
     offlineGauge: config.provider === 'demo' && process.env.DEMO_LIVE_GAUGE !== '1',
     createProvider,
+    onPassage: config.provider === 'demo' ? null : logPassage,
   });
 
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -69,6 +89,8 @@ export function createApp(config, { logbookFile, settingsFile, memoryFile, forec
         const body = req.method === 'POST' ? await readBody(req) : {};
         const r = core.handleApi(req.method, path, Object.fromEntries(url.searchParams), body);
         if (!r) { res.writeHead(404); return res.end(); }
+        if (path.startsWith('/api/bewertung') && req.method !== 'GET' && r.status < 300) writeRatingsCsv();
+        if (path === '/api/health') r.json = { ...r.json, dataDir, dataWarning, version: JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version };
         if (r.text != null) {
           res.writeHead(r.status, { 'Content-Type': r.type, 'Content-Disposition': path.endsWith('.csv') ? 'attachment; filename="schiffsbewertungen.csv"' : 'inline' });
           return res.end(r.text);
@@ -90,7 +112,26 @@ export function createApp(config, { logbookFile, settingsFile, memoryFile, forec
     }
   });
 
-  return { ...core, server, get spotProjection() { return core.spotProjection; } };
+  return { ...core, server, dataDir, get spotProjection() { return core.spotProjection; } };
+}
+
+// ---- Protokoll aller Durchfahrten (eine CSV-Datei pro Jahr, für Excel/Google Sheets)
+const CSV_COLS = ['Datum', 'Uhrzeit', 'Schiff', 'MMSI', 'Richtung', 'Typ', 'Beladung', 'Länge m', 'Breite m', 'Tiefgang m', 'Ladung t (geschätzt)', 'Auslastung %', 'Fahrt durchs Wasser km/h', 'Wellentempo km/h', 'Welle 30 m', 'Punkte (Rechnung)', 'Pegel Köln cm'];
+const num = (x, d = 1) => (x == null || !Number.isFinite(Number(x)) ? '' : Number(x).toFixed(d).replace('.', ','));
+export function passageRow(p) {
+  const t = new Date(p.passedAt);
+  return [
+    t.toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' }),
+    t.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }),
+    p.name, p.mmsi, p.direction === 'upstream' ? 'Berg' : p.direction === 'downstream' ? 'Tal' : '', p.category, p.loadClass,
+    num(p.length, 0), num(p.beam, 1), num(p.draught, 1), num(p.cargoTonnes, 0), p.loadRatio == null ? '' : Math.round(p.loadRatio * 100),
+    num(p.stwKnots != null ? p.stwKnots * 1.852 : null), num(p.waveSpeed_kmh), num(p.height30_m, 2), num(p.modelPoints), num(p.gaugeCm, 0),
+  ];
+}
+export function appendCsv(file, row) {
+  const q = (v) => (v == null ? '' : /[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+  if (!existsSync(file)) appendFileSync(file, '\ufeff' + CSV_COLS.join(';') + '\n');
+  appendFileSync(file, row.map(q).join(';') + '\n');
 }
 function readBody(req, limit = 10000) {
   return new Promise((resolve, reject) => {
@@ -109,9 +150,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   setInterval(() => app.board(), 20000); // hält die Vorhersagen fürs Logbuch aktuell, auch ohne offene Seite
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { app.persist(Date.now(), true); process.exit(0); });
   app.server.listen(config.server.port, () => {
-    const s = app.spotProjection;
     console.log(`Rheinwelle läuft: http://localhost:${config.server.port}`);
-    console.log(`Spot: ${config.spot.name} – Rhein-km ${s.km.toFixed(2)}, ${Math.abs(Math.round(s.offset))} m ${s.offset >= 0 ? 'rechts' : 'links'} der Flussachse`);
+    const rv = app.profiles.revier;
+    if (rv) console.log(`Revier: ${rv.name} (Rhein-km ${rv.vonKm}–${rv.bisKm})`);
     console.log(`Datenquelle: ${config.provider}`);
+    console.log(`Daten-Ordner: ${app.dataDir}`);
   });
 }
