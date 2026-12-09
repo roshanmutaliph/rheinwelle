@@ -56,19 +56,29 @@ test('Gleiche Fahrt wird nicht doppelt eingetragen, Live-Daten haben Vorrang, al
   assert.equal(ps.list(48).length, 1);
 });
 
-test('Fertige Durchfahrten werden genau einmal ins Protokoll geschrieben', async () => {
-  const { passageRow, appendCsv } = await import('../server.js');
-  const { mkdtempSync, readFileSync: rf } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
+test('Fertige Durchfahrten werden genau einmal gemeldet, die Tabelle enthält Punkte 0–10', async () => {
+  const { toCsv } = await import('../src/table.js');
   const ps = new Passages({ river, revier, config });
   const now = Date.now();
-  ps.upsert({ mmsi: '1', name: 'LORELEI', category: 'Güterschiff', loadClass: 'beladen', length: 110, beam: 11.4, draught: 2.8, cargoTonnes: 1500, loadRatio: 0.8, direction: 'upstream', passedAt: new Date(now - 600000).toISOString(), exitAt: new Date(now - 300000).toISOString(), stwKnots: 7.5, waveSpeed_kmh: 13.9, height30_m: 0.33, modelPoints: 7.2, gaugeCm: 170, source: 'live' });
+  ps.upsert({ mmsi: '1', name: 'LORELEI', category: 'Güterschiff', loadClass: 'beladen', length: 110, beam: 11.4, draught: 2.8, cargoTonnes: 1500, loadRatio: 0.8, direction: 'upstream', passedAt: new Date(now - 600000).toISOString(), exitAt: new Date(now - 300000).toISOString(), sogKnots: 4.9, stwKnots: 7.5, waveSpeed_kmh: 13.9, height30_m: 0.33, modelPoints: 7, gaugeCm: 170, source: 'live' });
   ps.upsert({ mmsi: '2', name: 'NOCH DRIN', passedAt: new Date(now).toISOString(), exitAt: new Date(now + 600000).toISOString(), source: 'live' });
-  const file = join(mkdtempSync(join(tmpdir(), 'rw-')), 'durchfahrten.csv');
-  assert.equal(ps.finalize(now, (p) => appendCsv(file, passageRow(p))), 1);
-  assert.equal(ps.finalize(now, (p) => appendCsv(file, passageRow(p))), 0);
-  const csv = rf(file, 'utf8');
-  assert.match(csv, /Datum;Uhrzeit;Schiff/);
-  assert.match(csv, /LORELEI;1;Berg;Güterschiff;beladen;110;11,4;2,8;1500;80;13,9;13,9;0,33;7,2;170/);
+  const done = [];
+  assert.equal(ps.finalize(now, (p) => done.push(p)), 1);
+  assert.equal(ps.finalize(now, (p) => done.push(p)), 0);
+  const rated = { ...done[0], rating: { points: 9 }, expected: { points: 7, basis: 'Rechnung' } };
+  const unrated = { ...done[0], expected: { points: 7, basis: 'Rechnung' } };
+  const csv = toCsv([rated, unrated]);
+  assert.match(csv, /Punkte 0–10;Punkte von/);
+  assert.match(csv, /LORELEI;1;Berg;Güterschiff;beladen;110;11,4;2,8;1500;80;9,1;13,9;13,9;0,33;9;eure Bewertung;170;live gesehen/);
+  assert.match(csv, /;7;App \(Rechnung\);/);
+});
+
+test('Durchfahrt aus Fahrtspur bekommt eine Wellen-Schätzung', () => {
+  const calls = [];
+  const ps = new Passages({ river, revier, config, estimate: (v, sog, km) => { calls.push([v.mmsi, sog, km]); return { modelPoints: 6, height30_m: 0.3, waveSpeed_kmh: 13, stwKnots: 7 }; } });
+  const tr = track(700, 688, Date.now() - 10 * 3600000, 10);
+  tr.properties.sog = tr.geometry.coordinates.map(() => 5.4);
+  const p = ps.passageFromTrack({ mmsi: 9, name: 'TEST', length: 110, beam: 11.4, draught: 2.5, type: 70 }, tr, ['upstream']);
+  assert.equal(p.modelPoints, 6);
+  assert.equal(calls[0][1], 5.4);
 });

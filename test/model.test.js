@@ -89,6 +89,7 @@ test('GBB-Beiwerte', () => {
   assert.equal(classify({ length: 105, draught: 3.0 }, m).loadClass, 'beladen');
   assert.equal(classify({ length: 105, draught: 1.3 }, m).loadClass, 'leer');
   assert.equal(classify({ length: 135, shipType: 60 }, m).group, 'Fahrgastschiff');
+  assert.equal(classify({ name: 'VIKING KARA', length: 135, beam: 11.4, draught: 1.7, shipType: 90 }, m).group, 'Fahrgastschiff');
 });
 
 test('Antennenversatz: Schiffsmitte liegt Richtung Steuerbord, wenn die Antenne backbords sitzt', () => {

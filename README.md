@@ -35,7 +35,8 @@ Das Skript (`mac/einrichten.sh`) erledigt Folgendes:
 
 | Datei | Inhalt |
 |---|---|
-| `durchfahrten-2026.csv` | jede Durchfahrt durchs Revier: Datum, Uhrzeit, Schiff, Richtung, Typ, Beladung, Maße, Tiefgang, geschätzte Ladung, Tempo, Wellentempo, Welle bei 30 m, Punkte der Rechnung, Pegel. Lässt sich direkt in Google Sheets öffnen. |
+| `durchfahrten-2026.csv` | jede Durchfahrt durchs Revier: Datum, Uhrzeit, Schiff, Richtung, Typ, Beladung, Maße, Tiefgang, geschätzte Ladung, Tempo über Grund und durchs Wasser, Wellentempo, Welle bei 30 m, **Punkte 0–10** (eure Bewertung, sonst die Punkte der App, mit Angabe woher), Pegel. Wird bei jeder Bewertung neu geschrieben, damit auch spätere Bewertungen drinstehen. Lässt sich direkt in Google Sheets öffnen. |
+| `durchfahrten-archiv.json` | alle Durchfahrten dauerhaft (Grundlage der Tabelle) |
 | `bewertungen.csv` / `bewertungen.json` | alle Bewertungen |
 | `schiffe.json` | Schiffsgedächtnis (Leer- und Volltiefgang je Schiff) |
 | `passagen.json`, `vorhersagen.json`, `einstellungen.json` | Arbeitsdaten der App |
@@ -232,6 +233,8 @@ Für die Welle zählt übrigens nicht die Tonnage, sondern der Tiefgang selbst. 
 ## Schiffe bewerten (0–10 Punkte)
 
 Auf der Startseite stehen unter **Schiffe bewerten** alle Schiffe der letzten 3 Stunden. Bewertet wird mit einem Tipp: **0** = nichts, **10** = perfekt. Mit „ändern“ lässt sich eine Bewertung korrigieren.
+
+Auf der Unterseite gibt es außerdem **„Tabelle herunterladen (48 h, mit Punkten)“**, dieselben Spalten wie die Drive-Tabelle. Schiffe aus Fahrtspuren bekommen dabei eine nachträgliche Wellen-Schätzung aus Tiefgang, Abmessungen und ihrer Fahrt über Grund im Revier.
 
 Der große Knopf **„Schiffe der letzten 48 Stunden bewerten“** führt auf eine eigene Unterseite (`#bewerten`). Dort stehen alle Vorbeifahrten der letzten 48 Stunden, nach Tagen sortiert. Die Liste speist sich aus zwei Quellen:
 - **Live:** Schiffe, die die App selbst durchs Revier fahren sah.

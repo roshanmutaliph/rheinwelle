@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createCore } from './src/core.js';
 import { createProvider } from './src/providers.js';
 import { fileStorage } from './src/storage-node.js';
+import { toCsv } from './src/table.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 export function loadConfig(path = join(ROOT, 'config.json')) {
@@ -62,9 +63,27 @@ export function createApp(config, { logbookFile, settingsFile, memoryFile, forec
     passagen: join(dataDir, 'passagen.json'),
     spurpruefung: join(dataDir, 'spurpruefung.json'),
     punkteskala: join(dataDir, 'punkteskala.json'),
+    archiv: join(dataDir, 'durchfahrten-archiv.json'),
     vorhersagen: forecastFile ?? join(dataDir, 'vorhersagen.json'),
   });
-  const logPassage = (p) => appendCsv(join(dataDir, `durchfahrten-${p.passedAt.slice(0, 4)}.csv`), passageRow(p));
+  // Archiv aller Durchfahrten (bleibt dauerhaft) + Tabelle pro Jahr mit Punkten 0–10.
+  // Die Tabelle wird bei jeder neuen Durchfahrt und jeder Bewertung neu geschrieben,
+  // damit nachträgliche Bewertungen auch in älteren Zeilen stehen.
+  const archive = storage.read('archiv')?.items ?? [];
+  const writeTables = () => {
+    try {
+      const years = new Set(archive.map((p) => p.passedAt.slice(0, 4)));
+      for (const y of years) {
+        const rows = archive.filter((p) => p.passedAt.startsWith(y)).sort((a, b) => Date.parse(a.passedAt) - Date.parse(b.passedAt));
+        writeFileSync(join(dataDir, `durchfahrten-${y}.csv`), toCsv(rows.map((p) => core.enrichPassage(p))));
+      }
+    } catch (e) { console.error('Tabelle nicht geschrieben:', e.message); }
+  };
+  const logPassage = (p) => {
+    archive.push({ ...p });
+    storage.write('archiv', { items: archive });
+    writeTables();
+  };
   const writeRatingsCsv = () => { try { writeFileSync(join(dataDir, 'bewertungen.csv'), '\ufeff' + core.ratings.toCSV()); } catch (e) { console.error(e.message); } };
   const core = createCore(config, {
     riverData: JSON.parse(readFileSync(join(ROOT, config.river.file), 'utf8')),
@@ -90,7 +109,7 @@ export function createApp(config, { logbookFile, settingsFile, memoryFile, forec
         const body = req.method === 'POST' ? await readBody(req) : {};
         const r = core.handleApi(req.method, path, Object.fromEntries(url.searchParams), body);
         if (!r) { res.writeHead(404); return res.end(); }
-        if (path.startsWith('/api/bewertung') && req.method !== 'GET' && r.status < 300) writeRatingsCsv();
+        if (path.startsWith('/api/bewertung') && req.method !== 'GET' && r.status < 300) { writeRatingsCsv(); writeTables(); }
         if (path === '/api/health') r.json = { ...r.json, dataDir, dataWarning, version: JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version };
         if (r.text != null) {
           res.writeHead(r.status, { 'Content-Type': r.type, 'Content-Disposition': path.endsWith('.csv') ? 'attachment; filename="schiffsbewertungen.csv"' : 'inline' });
@@ -116,24 +135,6 @@ export function createApp(config, { logbookFile, settingsFile, memoryFile, forec
   return { ...core, server, dataDir, get spotProjection() { return core.spotProjection; } };
 }
 
-// ---- Protokoll aller Durchfahrten (eine CSV-Datei pro Jahr, für Excel/Google Sheets)
-const CSV_COLS = ['Datum', 'Uhrzeit', 'Schiff', 'MMSI', 'Richtung', 'Typ', 'Beladung', 'Länge m', 'Breite m', 'Tiefgang m', 'Ladung t (geschätzt)', 'Auslastung %', 'Fahrt durchs Wasser km/h', 'Wellentempo km/h', 'Welle 30 m', 'Punkte (Rechnung)', 'Pegel Köln cm'];
-const num = (x, d = 1) => (x == null || !Number.isFinite(Number(x)) ? '' : Number(x).toFixed(d).replace('.', ','));
-export function passageRow(p) {
-  const t = new Date(p.passedAt);
-  return [
-    t.toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' }),
-    t.toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }),
-    p.name, p.mmsi, p.direction === 'upstream' ? 'Berg' : p.direction === 'downstream' ? 'Tal' : '', p.category, p.loadClass,
-    num(p.length, 0), num(p.beam, 1), num(p.draught, 1), num(p.cargoTonnes, 0), p.loadRatio == null ? '' : Math.round(p.loadRatio * 100),
-    num(p.stwKnots != null ? p.stwKnots * 1.852 : null), num(p.waveSpeed_kmh), num(p.height30_m, 2), num(p.modelPoints), num(p.gaugeCm, 0),
-  ];
-}
-export function appendCsv(file, row) {
-  const q = (v) => (v == null ? '' : /[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-  if (!existsSync(file)) appendFileSync(file, '\ufeff' + CSV_COLS.join(';') + '\n');
-  appendFileSync(file, row.map(q).join(';') + '\n');
-}
 function readBody(req, limit = 10000) {
   return new Promise((resolve, reject) => {
     let data = '';
