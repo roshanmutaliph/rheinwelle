@@ -5,12 +5,13 @@
 import { River } from './river.js';
 import { VesselStore } from './vessels.js';
 import { GaugeService } from './pegel.js';
-import { forecastVessel, environmentSummary } from './model.js';
+import { forecastVessel, environmentSummary, classify, currentSpeed, wakeForecast, interpolateDistance } from './model.js';
+import { toCsv } from './table.js';
 import { RiverProfiles } from './profile.js';
 import { ShipMemory } from './shipmemory.js';
 import { Ratings } from './ratings.js';
 import { Passages } from './passages.js';
-import { PointScale } from './scale.js';
+import { PointScale, rideScore } from './scale.js';
 
 export function createCore(config, { riverData, profilesData, storage, offlineGauge = false, createProvider, onPassage = null }) {
   const river = new River(riverData.coordinates, config.river.kmAnchor);
@@ -31,8 +32,28 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     offline: offlineGauge,
   });
   const ratings = new Ratings({ storage });
-  const passages = new Passages({ storage, river, revier: profiles.revier, config });
   const scale = new PointScale({ storage });
+  const passages = new Passages({ storage, river, revier: profiles.revier, config, estimate: estimateFromTrack });
+
+  /** Welle eines Schiffs nachträglich schätzen – aus Abmessungen, Tiefgang und Fahrt über Grund laut Fahrtspur. */
+  function estimateFromTrack(vessel, sogKn, km) {
+    try {
+      const cls = classify(vessel, config.model, memory);
+      const g = gauge.state;
+      const env = { gaugeCm: g.gaugeCm, dischargeM3s: g.dischargeM3s };
+      const sec = profiles.at(km);
+      const stw = sogKn * 0.514444 + currentSpeed(env, sec, config.model); // Bergfahrt: über Grund + Strömung
+      const center = (sec.fairway.von_m + sec.fairway.bis_m) / 2;
+      const wf = wakeForecast({ stw, center, cls, posKm: km }, profiles, env.gaugeCm, config.model, config.wake);
+      if (!wf) return null;
+      const [d0, d1] = config.wake.showDistances_m;
+      const h0 = interpolateDistance(wf.mean, d0), h1 = interpolateDistance(wf.mean, d1) ?? h0;
+      const raw = rideScore(0.5 * (h0 ?? 0) + 0.5 * (h1 ?? 0), wf.heckSpeed_kmh);
+      return { modelPoints: scale.points(raw), height30_m: h0 == null ? null : Number(h0.toFixed(2)), waveSpeed_kmh: Number(wf.heckSpeed_kmh.toFixed(1)), stwKnots: Number((stw / 0.514444).toFixed(1)) };
+    } catch {
+      return null;
+    }
+  }
   // Revier als Linie auf der Karte
   const revierLine = [];
   if (profiles.revier) {
@@ -136,15 +157,22 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     };
   }
 
+  /** Durchfahrt + eure Bewertung + Punkte der App (sofern eine Rechnung oder Bewertungen vorliegen). */
+  function enrichPassage(p) {
+    const r = ratings.findFor(p.mmsi, p.passedAt);
+    const known = p.modelPoints != null || ratings.ship(p.mmsi).n > 0;
+    const expected = known ? ratings.expected(p, p.modelPoints ?? 5) : null;
+    return { ...p, rating: r ? { id: r.id, points: r.points } : null, expected };
+  }
+
   /** Vorbeifahrten der letzten Stunden, mit eurer Bewertung (falls schon bewertet). */
   function passageList(hours, now = Date.now()) {
     const dirs = config.directions ?? null;
     return passages.list(hours, now)
       .filter((p) => !dirs || p.direction === 'unknown' || dirs.includes(p.direction))
       .map((p) => {
-        const r = ratings.findFor(p.mmsi, p.passedAt);
-        const exp = ratings.expected(p, p.modelPoints ?? 5);
-        return { ...p, rating: r ? { id: r.id, points: r.points } : null, shipAvg: exp.shipAvg, shipN: exp.shipN };
+        const e = enrichPassage(p);
+        return { ...e, shipAvg: e.expected?.shipAvg ?? null, shipN: e.expected?.shipN ?? 0 };
       });
   }
 
@@ -187,6 +215,10 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       const hours = Math.min(48, Math.max(1, Number(query.hours) || 48));
       return { status: 200, json: { items: passageList(hours), status: passages.status } };
     }
+    if (path === '/api/passagen.csv') {
+      const hours = Math.min(48, Math.max(1, Number(query.hours) || 48));
+      return { status: 200, text: toCsv(passageList(hours)), type: 'text/csv; charset=utf-8' };
+    }
     if (path === '/api/passagen/nachladen' && method === 'POST') {
       if (config.provider === 'demo') {
         passages.status = { running: false, checked: 0, total: 0, found: 0, finishedAt: null, error: 'im Demo-Modus nicht verfügbar' };
@@ -219,5 +251,5 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  return { provider, gauge, store, river, profiles, memory, ratings, passages, scale, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
+  return { provider, gauge, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
 }

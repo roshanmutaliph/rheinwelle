@@ -18,7 +18,8 @@ const RECHECK_MS = 6 * 3600000; // eine Spur frühestens nach 6 h erneut prüfen
 const UPSTREAM_BBOX = [49.9, 6.8, 51.0, 8.4];
 
 export class Passages {
-  constructor({ storage = null, river, revier, config }) {
+  constructor({ storage = null, river, revier, config, estimate = null }) {
+    this.estimate = estimate; // (vessel, sogKnots, km) → Wellen-Schätzung aus der Fahrtspur
     this.storage = storage;
     this.river = river;
     this.revier = revier;
@@ -175,7 +176,7 @@ export class Passages {
       if (lat < 50.9 || lat > 51.05 || lon < 6.9 || lon > 7.05) continue; // grob ums Revier
       const pr = this.river.project(lat, lon);
       if (pr.distanceToAxis > 300) continue;
-      pts.push({ km: pr.km, t: Date.parse(times[i]) });
+      pts.push({ km: pr.km, t: Date.parse(times[i]), sog: tr?.properties?.sog?.[i] ?? null });
     }
     const inside = pts.filter((p) => p.km >= this.revier.vonKm - 0.3 && p.km <= this.revier.bisKm + 0.3 && Number.isFinite(p.t));
     if (!inside.length) return null;
@@ -189,7 +190,12 @@ export class Passages {
     if (directions && !directions.includes(direction)) return null;
     const passedAt = new Date((first.t + last.t) / 2).toISOString();
     const vessel = { mmsi: String(v.mmsi), length: v.length ?? null, beam: v.beam ?? null, draught: v.draught ?? null, shipType: v.type ?? null };
-    const cls = classify(vessel, this.config.model);
+    const cls = classify({ ...vessel, name: v.name }, this.config.model);
+    // Fahrt über Grund im Revier (Median der Spurpunkte) → Welle schätzen
+    const sogs = inside.map((p) => p.sog).filter((x) => Number.isFinite(x) && x > 0.5).sort((a, b) => a - b);
+    const sogKn = sogs.length ? sogs[Math.floor(sogs.length / 2)] : null;
+    const midKm = (first.km + last.km) / 2;
+    const est = this.estimate && sogKn ? this.estimate({ ...vessel, name: v.name }, sogKn, midKm) : null;
     return {
       mmsi: String(v.mmsi),
       name: v.name || tr?.properties?.name || `MMSI ${v.mmsi}`,
@@ -203,9 +209,11 @@ export class Passages {
       passedAt,
       entryAt: new Date(first.t).toISOString(),
       exitAt: new Date(last.t).toISOString(),
-      modelPoints: null,
-      height30_m: null,
-      waveSpeed_kmh: null,
+      modelPoints: est?.modelPoints ?? null,
+      height30_m: est?.height30_m ?? null,
+      waveSpeed_kmh: est?.waveSpeed_kmh ?? null,
+      stwKnots: est?.stwKnots ?? null,
+      sogKnots: sogKn,
       source: 'nachgeladen',
     };
   }
