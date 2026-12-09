@@ -36,7 +36,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
   const passages = new Passages({ storage, river, revier: profiles.revier, config, estimate: estimateFromTrack });
 
   /** Welle eines Schiffs nachträglich schätzen – aus Abmessungen, Tiefgang und Fahrt über Grund laut Fahrtspur. */
-  function estimateFromTrack(vessel, sogKn, km) {
+  function estimateFromTrack(vessel, sogKn, km, t = Date.now()) {
     try {
       const cls = classify(vessel, config.model, memory);
       const g = gauge.state;
@@ -49,7 +49,8 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       const [d0, d1] = config.wake.showDistances_m;
       const h0 = interpolateDistance(wf.mean, d0), h1 = interpolateDistance(wf.mean, d1) ?? h0;
       const raw = rideScore(0.5 * (h0 ?? 0) + 0.5 * (h1 ?? 0), wf.heckSpeed_kmh);
-      return { modelPoints: scale.points(raw), height30_m: h0 == null ? null : Number(h0.toFixed(2)), waveSpeed_kmh: Number(wf.heckSpeed_kmh.toFixed(1)), stwKnots: Number((stw / 0.514444).toFixed(1)) };
+      scale.add(String(vessel.mmsi), raw, t); // fließt in die Rangliste ein
+      return { rawScore: raw, modelPoints: scale.points(raw, t, String(vessel.mmsi)), height30_m: h0 == null ? null : Number(h0.toFixed(2)), waveSpeed_kmh: Number(wf.heckSpeed_kmh.toFixed(1)), stwKnots: Number((stw / 0.514444).toFixed(1)) };
     } catch {
       return null;
     }
@@ -108,7 +109,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     for (const r of upcoming) {
       if (!r.wake) continue;
       if (r.revier?.inside) scale.add(r.mmsi, r.wake.rawScore, now);
-      r.wake.modelPoints = scale.points(r.wake.rawScore);
+      r.wake.modelPoints = scale.points(r.wake.rawScore, now, r.mmsi);
       r.points = ratings.expected(r, r.wake.modelPoints);
     }
     for (const r of upcoming) lastForecast.set(r.mmsi, { ...r, gaugeCm: g.gaugeCm });
@@ -160,9 +161,11 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
   /** Durchfahrt + eure Bewertung + Punkte der App (sofern eine Rechnung oder Bewertungen vorliegen). */
   function enrichPassage(p) {
     const r = ratings.findFor(p.mmsi, p.passedAt);
-    const known = p.modelPoints != null || ratings.ship(p.mmsi).n > 0;
-    const expected = known ? ratings.expected(p, p.modelPoints ?? 5) : null;
-    return { ...p, rating: r ? { id: r.id, points: r.points } : null, expected };
+    // Punkte der Rechnung immer mit der aktuellen Rangliste neu bestimmen
+    const modelPoints = p.rawScore != null ? scale.points(p.rawScore, Date.parse(p.passedAt), p.mmsi) : p.modelPoints;
+    const known = modelPoints != null || ratings.ship(p.mmsi).n > 0;
+    const expected = known ? ratings.expected(p, modelPoints ?? 5) : null;
+    return { ...p, modelPoints, rating: r ? { id: r.id, points: r.points } : null, expected };
   }
 
   /** Vorbeifahrten der letzten Stunden, mit eurer Bewertung (falls schon bewertet). */

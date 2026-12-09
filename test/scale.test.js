@@ -21,6 +21,20 @@ test('9 und 10 nur für die Besten: bei 75 Schiffen am Tag etwa die Top 3', () =
   assert.ok(median >= 4 && median <= 6, `Median ${median}`);
 });
 
+test('9 und 10 nur für die 3 besten Schiffe des Tages', () => {
+  const sc = new PointScale();
+  const t = Date.now();
+  // 10 sehr gute Schiffe an einem Tag
+  const scores = [0.70, 0.68, 0.66, 0.64, 0.62, 0.60, 0.58, 0.56, 0.55, 0.54];
+  scores.forEach((s, i) => sc.add(String(i), s, t));
+  const pts = scores.map((s, i) => sc.points(s, t, String(i)));
+  assert.equal(pts[0], 10);
+  assert.deepEqual(pts.slice(1, 3), [9, 9]);
+  assert.ok(pts.slice(3).every((p) => p <= 8), String(pts));
+  // anderer Tag: eigene Rangliste
+  assert.equal(sc.points(0.75, t - 2 * 86400000, 'x'), 10);
+});
+
 test('Ohne eigene Daten gilt die Startverteilung', () => {
   const sc = new PointScale();
   assert.equal(sc.points(0.3), 5);
