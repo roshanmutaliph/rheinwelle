@@ -85,6 +85,7 @@ export class Passages {
       entryAt: r.revier.entryAt,
       exitAt: r.revier.exitAt,
       modelPoints: r.wake.modelPoints,
+      rawScore: r.wake.rawScore ?? null,
       height30_m: r.wake.heights?.[0]?.h ?? null,
       waveSpeed_kmh: r.wake.heckSpeed_kmh,
       stwKnots: r.speedThroughWaterKnots,
@@ -195,7 +196,7 @@ export class Passages {
     const sogs = inside.map((p) => p.sog).filter((x) => Number.isFinite(x) && x > 0.5).sort((a, b) => a - b);
     const sogKn = sogs.length ? sogs[Math.floor(sogs.length / 2)] : null;
     const midKm = (first.km + last.km) / 2;
-    const est = this.estimate && sogKn ? this.estimate({ ...vessel, name: v.name }, sogKn, midKm) : null;
+    const est = this.estimate && sogKn ? this.estimate({ ...vessel, name: v.name }, sogKn, midKm, (first.t + last.t) / 2) : null;
     return {
       mmsi: String(v.mmsi),
       name: v.name || tr?.properties?.name || `MMSI ${v.mmsi}`,
@@ -210,6 +211,7 @@ export class Passages {
       entryAt: new Date(first.t).toISOString(),
       exitAt: new Date(last.t).toISOString(),
       modelPoints: est?.modelPoints ?? null,
+      rawScore: est?.rawScore ?? null,
       height30_m: est?.height30_m ?? null,
       waveSpeed_kmh: est?.waveSpeed_kmh ?? null,
       stwKnots: est?.stwKnots ?? null,

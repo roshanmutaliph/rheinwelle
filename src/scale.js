@@ -7,8 +7,7 @@
 //   10 = besser als 98,5 %   9 = besser als 96 %   8 = besser als 90 %
 //    7 = besser als 80 %     6 = besser als 65 %   5 = besser als die Hälfte …
 //
-// Bei 60–80 Bergfahrern am Tag bekommen so etwa die 3 besten Schiffe des Tages
-// eine 9 oder 10. Solange die App noch wenige Schiffe gesehen hat, ergänzt
+// 9 und 10 gibt es nur für die 3 besten Schiffe eines Tages (siehe points()). Solange die App noch wenige Schiffe gesehen hat, ergänzt
 // eine Startverteilung (Annahme) die eigenen Daten.
 
 const KEEP_MS = 14 * 86400000;
@@ -43,6 +42,8 @@ function defaultPercentile(s) {
   }
   return 1;
 }
+
+const dayKey = (t) => new Date(t).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' });
 
 export class PointScale {
   constructor({ storage = null, key = 'punkteskala' } = {}) {
@@ -85,8 +86,22 @@ export class PointScale {
     return w * emp + (1 - w) * def;
   }
 
-  points(score) {
-    return pointsFromPercentile(this.percentile(score));
+  /**
+   * Punkte 0–10. 9 und 10 sind den besten Schiffen eines Tages vorbehalten:
+   *   10 = bestes Schiff des Tages, 9 = Platz 2 oder 3 – jeweils nur, wenn es
+   *   auch im Vergleich zu allen Schiffen gut ist (besser als 90 %). Sonst höchstens 8.
+   * @param t     Zeitpunkt der Durchfahrt (für „welcher Tag“)
+   * @param mmsi  das Schiff selbst zählt beim Tagesvergleich nicht mit
+   */
+  points(score, t = Date.now(), mmsi = null) {
+    const p = this.percentile(score);
+    const base = Math.min(8, pointsFromPercentile(p));
+    if (p < 0.9) return base;
+    const day = dayKey(t);
+    const better = this.samples.filter((x) => x.mmsi !== mmsi && dayKey(x.t) === day && x.s > score).length;
+    if (better === 0) return 10;
+    if (better <= 2) return 9;
+    return base;
   }
 
   get size() {
