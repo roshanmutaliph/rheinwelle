@@ -52,3 +52,22 @@ test('Schiffe heute: Bergfahrer bei Düsseldorf kommt vor Sonnenuntergang, Talfa
     globalThis.fetch = realFetch;
   }
 });
+
+test('Zeitslot des Tages: höchstens 2 Stunden, die meisten guten Schiffe', async () => {
+  const config = read('config.json');
+  const core = createCore(structuredClone(config), {
+    riverData: read('data/rhein.json'), profilesData: read('data/querprofile.json'), storage: null, offlineGauge: true,
+    createProvider: () => ({ start() {}, status: {} }),
+  });
+  // todayList mit künstlicher Liste prüfen: bestSlot ist intern – über todayList-Ergebnis mit gefälschten Schiffen
+  const now = Date.parse('2026-12-13T09:00:00Z');
+  const mk = (min, pts) => ({ name: 'S' + min, mmsi: String(min), points: { points: pts, exact: pts }, revier: { entryAt: new Date(now + min * 60000).toISOString(), exitAt: new Date(now + (min + 20) * 60000).toISOString() } });
+  const list = [mk(10, 8), mk(200, 7), mk(230, 9), mk(260, 8), mk(300, 3), mk(330, 7)];
+  const slot = core.bestSlot(list, now);
+  assert.equal(slot.threshold, 7);
+  assert.deepEqual(slot.good.map((s) => s.name), ['S200', 'S230', 'S260']);
+  assert.ok(Date.parse(slot.to) - Date.parse(slot.from) <= 120 * 60000);
+  // keine guten Schiffe → ab 5 Punkten; gar keine → null
+  assert.equal(core.bestSlot([mk(10, 5), mk(50, 6)], now).threshold, 5);
+  assert.equal(core.bestSlot([mk(10, 2)], now), null);
+});
