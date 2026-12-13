@@ -138,7 +138,7 @@ var BW_SPALTEN = [
   ['points', 'Punkte'], ['group', 'Typ'], ['load', 'Beladung'], ['direction', 'Richtung'],
   ['modelPoints', 'Rechnung (Punkte)'], ['modelPointsRaw', 'Rechnung roh'], ['rawScore', 'Rohwert'],
   ['height30_m', 'Welle 30 m'], ['waveSpeed_kmh', 'Wellentempo km/h'], ['stwKnots', 'Fahrt durchs Wasser kn'], ['sogKnots', 'Fahrt über Grund kn'],
-  ['draught', 'Tiefgang m'], ['cargoTonnes', 'Ladung t'], ['length', 'Länge m'], ['gaugeCm', 'Pegel cm'],
+  ['draught', 'Tiefgang m'], ['loadRatio', 'Beladung (0–1)'], ['length', 'Länge m'], ['gaugeCm', 'Pegel cm'],
   ['windKmh', 'Wind km/h'], ['windDirDeg', 'Wind aus °'], ['windAgainstKmh', 'Wind gegen Strömung km/h'],
   ['device', 'Gerät'], ['updatedAt', 'geändert am (UTC)'],
 ];
@@ -156,6 +156,11 @@ function bwBlatt_() {
     BW_SPALTEN.forEach(function (c, i) {
       if (BW_TEXT.indexOf(c[0]) >= 0) sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat('@');
     });
+  } else {
+    // Spaltennamen aktuell halten (gleiche Reihenfolge)
+    var kopf = BW_SPALTEN.map(function (c) { return c[1]; });
+    var ist = sh.getRange(1, 1, 1, kopf.length).getValues()[0];
+    if (ist.join('|') !== kopf.join('|')) sh.getRange(1, 1, 1, kopf.length).setValues([kopf]);
   }
   return sh;
 }

@@ -60,6 +60,7 @@ export class Ratings {
       stwKnots: forecast.speedThroughWaterKnots ?? null,
       draught: forecast.draught ?? null,
       cargoTonnes: forecast.cargoTonnes ?? null,
+      loadRatio: forecast.loadRatio ?? null,
       length: forecast.length ?? null,
       gaugeCm: forecast.gaugeCm ?? null,
       ...extra,

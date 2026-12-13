@@ -211,6 +211,7 @@ export class Passages {
       beam: v.beam ?? null,
       draught: v.draught ?? null,
       cargoTonnes: cls.cargoTonnes,
+      loadRatio: cls.load ?? null,
       direction,
       passedAt,
       entryAt: new Date(first.t).toISOString(),

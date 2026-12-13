@@ -305,7 +305,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     if (existing) return ratings.update(existing.id, points);
     const ep = p ? enrichPassage(p) : null;
     const base = p
-      ? { mmsi, name: p.name, category: p.category, loadClass: p.loadClass, direction: p.direction, passedAt: p.passedAt, length: p.length, draught: p.draught, cargoTonnes: p.cargoTonnes, speedThroughWaterKnots: p.stwKnots ?? null,
+      ? { mmsi, name: p.name, category: p.category, loadClass: p.loadClass, direction: p.direction, passedAt: p.passedAt, length: p.length, draught: p.draught, cargoTonnes: p.cargoTonnes, loadRatio: p.loadRatio ?? null, speedThroughWaterKnots: p.stwKnots ?? null,
           wake: ep.modelPoints != null ? { modelPoints: ep.modelPoints, heights: [{ h: p.height30_m }], heckSpeed_kmh: p.waveSpeed_kmh } : null }
       : { ...f, passedAt: when };
     const w = p ? { windKmh: p.windKmh, windDirDeg: p.windDirDeg } : wind.at(Date.parse(when)) ?? {};
