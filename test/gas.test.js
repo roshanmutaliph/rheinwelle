@@ -1,0 +1,70 @@
+// Google-Apps-Script-Sammler in einer nachgebauten Apps-Script-Umgebung testen.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import vm from 'node:vm';
+import { River } from '../src/river.js';
+
+const ROOT = new URL('..', import.meta.url).pathname;
+const config = JSON.parse(readFileSync(ROOT + 'config.json', 'utf8'));
+const riverData = JSON.parse(readFileSync(ROOT + 'data/rhein.json', 'utf8'));
+
+test('Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle', { skip: !existsSync(ROOT + 'gas/Rheinwelle.gs') }, async () => {
+  const river = new River(riverData.coordinates, config.river.kmAnchor);
+  const now = Date.now();
+  // Bergfahrer: fährt km 700 → 688 (stromauf), passiert das Revier vor ~3 h
+  const coords = [], times = [], sog = [];
+  for (let i = 0; i <= 60; i++) {
+    const km = 700 - i * 0.2;
+    const p = river.pointAt(km * 1000 - river.kmOffset);
+    coords.push([p.lon, p.lat]); times.push(new Date(now - 4 * 3600000 + i * 3 * 60000).toISOString()); sog.push(7.5);
+  }
+  const vessels = { features: [
+    { properties: { mmsi: 211000001, name: 'TESTSCHIFF', length: 110, beam: 11.4, draught: 1.6, type: 79 }, geometry: { coordinates: [coords[60][0], 50.8] } },
+    { properties: { mmsi: 211000002, name: 'KLEIN', length: 20 }, geometry: { coordinates: [7, 50.8] } },
+  ] };
+  const calls = [];
+  const resp = (code, obj) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(obj) });
+  const UrlFetchApp = { fetch: (url) => {
+    calls.push(url);
+    if (url.includes('/v1/vessels?')) return resp(200, vessels);
+    if (url.includes('/track')) return resp(200, { geometry: { type: 'LineString', coordinates: coords }, properties: { times, sog } });
+    if (url.includes('/W/measurements')) return resp(200, [{ timestamp: new Date(now - 3 * 3600000).toISOString(), value: 150 }]);
+    if (url.includes('/Q/measurements')) return resp(200, [{ timestamp: new Date(now - 3 * 3600000).toISOString(), value: 1500 }]);
+    if (url.includes('pegelonline')) return resp(200, { timeseries: [{ shortname: 'W', currentMeasurement: { value: 140, timestamp: new Date().toISOString() } }] });
+    return resp(404, {});
+  } };
+  const rows = []; let file = '{}'; const triggers = [];
+  const sheet = {
+    getLastRow: () => rows.length, appendRow: (r) => rows.push(r), setFrozenRows() {},
+    getRange: (a, b, n, m) => ({ setFontWeight() {}, setNumberFormat() {}, setValues: (vals) => { assert.equal(a, rows.length + 1); rows.push(...vals); } }),
+  };
+  const ctx = vm.createContext({
+    console: { log() {}, warn() {} }, UrlFetchApp,
+    Utilities: { sleep() {} },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    PropertiesService: { getScriptProperties: () => ({ setProperty() {} }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'x', getSheetByName: () => sheet, insertSheet: () => sheet }) },
+    DriveApp: { getFileById: () => ({ getParents: () => ({ hasNext: () => false }), moveTo() {} }), getRootFolder: () => ({ getId: () => 'root', getFilesByName: () => ({ hasNext: () => true, next: () => fileObj }), getFoldersByName: () => ({ hasNext: () => false }), createFolder: () => ({}) }) },
+    ScriptApp: { getProjectTriggers: () => triggers, deleteTrigger() {}, newTrigger: (fn) => ({ timeBased: () => ({ everyHours: (h) => ({ create: () => triggers.push({ fn, h, getHandlerFunction: () => fn }) }) }) }) },
+  });
+  const fileObj = { getBlob: () => ({ getDataAsString: () => file }), setContent: (s) => { file = s; } };
+  vm.runInContext(readFileSync(ROOT + 'gas/Rheinwelle.gs', 'utf8'), ctx);
+  vm.runInContext(readFileSync(ROOT + 'gas/Code.gs', 'utf8'), ctx);
+  const info = await vm.runInContext('einrichten()', ctx);
+  assert.match(info, /neu eingetragen: 1/);
+  assert.equal(rows.length, 2); // Kopfzeile + Testschiff
+  const r = rows[1], col = (name) => r[rows[0].indexOf(name)];
+  assert.equal(col('Schiff'), 'TESTSCHIFF');
+  assert.equal(col('Richtung'), 'Berg');
+  assert.ok(Number.isInteger(col('Punkte 0–10')) && col('Punkte 0–10') >= 0 && col('Punkte 0–10') <= 10, String(col('Punkte 0–10')));
+  assert.equal(col('Pegel Köln cm'), 150);
+  assert.ok(Object.prototype.toString.call(col('Datum')) === '[object Date]');
+  assert.equal(triggers.length, 1);
+  assert.ok(!calls.some((u) => u.includes('211000002/track')), 'kleine Boote nicht abfragen');
+  // zweiter Lauf: nichts doppelt
+  const info2 = await vm.runInContext('sammeln()', ctx);
+  assert.match(info2, /neu eingetragen: 0/);
+  assert.equal(rows.length, 2);
+  assert.ok(JSON.parse(file).punkteskala, 'Punkteskala wird gespeichert');
+});
