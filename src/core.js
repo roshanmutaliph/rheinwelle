@@ -155,6 +155,38 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     })();
     return far.loading;
   }
+  /**
+   * Zeitslot des Tages: das Zeitfenster (höchstens 2 Stunden) bis Sonnenuntergang,
+   * in dem die meisten gut bewerteten Schiffe ins Revier kommen.
+   * „Gut“ = ab 7 Punkten; gibt es keins, ab 5 Punkten.
+   */
+  function bestSlot(list, now, maxMin = 120) {
+    const LEAD = 5 * 60000, TAIL = 10 * 60000, MAX = maxMin * 60000;
+    for (const thr of [7, 5]) {
+      const good = list.filter((v) => v.points.points >= thr)
+        .map((v) => ({ v, t: Math.max(now, Date.parse(v.revier.entryAt)) }))
+        .sort((a, b) => a.t - b.t);
+      if (!good.length) continue;
+      let best = null;
+      for (let i = 0; i < good.length; i++) {
+        let j = i;
+        while (j + 1 < good.length && good[j + 1].t - good[i].t <= MAX - LEAD - TAIL) j++;
+        const ships = good.slice(i, j + 1);
+        const score = ships.length * 100 + ships.reduce((s, x) => s + x.v.points.exact, 0);
+        if (!best || score > best.score) best = { score, ships, from: Math.max(now, good[i].t - LEAD), to: good[j].t + TAIL };
+      }
+      const all = list.filter((v) => { const t = Date.parse(v.revier.entryAt); return t >= best.from && t <= best.to; });
+      return {
+        from: new Date(best.from).toISOString(),
+        to: new Date(best.to).toISOString(),
+        threshold: thr,
+        good: best.ships.map((x) => ({ name: x.v.name, mmsi: x.v.mmsi, points: x.v.points.points, entryAt: x.v.revier.entryAt })),
+        totalShips: all.length,
+      };
+    }
+    return null;
+  }
+
   function todayList(now = Date.now()) {
     const sun = sunTimes(new Date(now), config.spot.lat, config.spot.lon);
     const sunset = sun.sunset?.getTime() ?? now;
@@ -190,6 +222,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       fetchedAt: far.fetchedAt ? new Date(far.fetchedAt).toISOString() : null,
       error: far.error,
       demo: config.provider === 'demo',
+      slot: now > sunset ? null : bestSlot(list, now),
       list,
     };
   }
@@ -379,5 +412,5 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  return { provider, gauge, wind, shared, calib, todayList, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
+  return { provider, gauge, wind, shared, calib, todayList, bestSlot, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
 }
