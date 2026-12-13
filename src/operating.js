@@ -35,7 +35,7 @@ export function operatingHours(times, sog, { now = Date.now(), windowH = 48 } = 
   const hoursPerDay = Math.min(24, (moving / covered) * 24);
   const nightMoving = night > 30 * 60000;
   let mode, label;
-  if (nightMoving || hoursPerDay >= 19.5) { mode = 24; label = 'rund um die Uhr'; }
+  if (hoursPerDay >= 19.5 || (nightMoving && hoursPerDay > 14.5)) { mode = 24; label = 'rund um die Uhr'; }
   else if (hoursPerDay > 14.5) { mode = 18; label = 'bis 18 h am Tag'; }
   else { mode = 14; label = 'tagsüber (bis 14 h)'; }
   return { hoursPerDay: Number(hoursPerDay.toFixed(1)), coveredHours: Number(coveredHours.toFixed(1)), nightMoving, mode, label };
