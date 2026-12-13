@@ -988,6 +988,7 @@ function renderMap() {
 
 // ---------------- Hinweise (Knopf entfernt; nichts mehr senden)
 function checkNotify() {}
+function alertText(t) { $('banner').insertAdjacentHTML('afterbegin', `<div class="banner">${esc(t)}</div>`); }
 $('filter').onchange = () => { try { localStorage.setItem('rw-filter', $('filter').value); } catch {} renderAll(); };
 
 // ---------------- Laden

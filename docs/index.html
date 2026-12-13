@@ -393,7 +393,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.10.5"></script>
+<script src="app.js?v=3.10.6"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -989,6 +989,7 @@ function renderMap() {
 
 // ---------------- Hinweise (Knopf entfernt; nichts mehr senden)
 function checkNotify() {}
+function alertText(t) { $('banner').insertAdjacentHTML('afterbegin', `<div class="banner">${esc(t)}</div>`); }
 $('filter').onchange = () => { try { localStorage.setItem('rw-filter', $('filter').value); } catch {} renderAll(); };
 
 // ---------------- Laden
