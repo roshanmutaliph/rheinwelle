@@ -123,7 +123,7 @@ export class Passages {
    * Vorbeifahrten der letzten 48 h bei Open Waters nachschlagen.
    * Höchstens maxTracks Spuren pro Durchgang (Open Waters erlaubt 120 Abrufe pro Minute).
    */
-  loadHistory({ maxTracks = 80, directions = ['upstream'] } = {}) {
+  loadHistory({ maxTracks = 80, directions = ['upstream'], budgetMs = Infinity } = {}) {
     if (this.loading) return this.loading;
     this.status = { running: true, checked: 0, total: 0, found: 0, finishedAt: null, error: null };
     this.loading = (async () => {
@@ -144,7 +144,9 @@ export class Passages {
           .slice(0, maxTracks);
         this.status.total = candidates.length;
         const from = new Date(now - KEEP_MS).toISOString();
+        const started = Date.now();
         for (const v of candidates) {
+          if (Date.now() - started > budgetMs) break; // Rest beim nächsten Durchgang
           try {
             const r = await fetch(`https://ais.openwaters.io/v1/vessels/${v.mmsi}/track?from=${from}&interval=60`);
             if (r.status === 429) { await sleep(20000); continue; }

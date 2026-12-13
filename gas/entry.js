@@ -51,7 +51,7 @@ export const COLUMNS = [...CSV_COLS, 'Zeitpunkt (UTC)'];
  * Ein Durchgang. storage: { read(key), write(key, obj) }.
  * Gibt die neuen Durchfahrten zurück (noch nicht in der Tabelle).
  */
-export async function collect({ storage, maxTracks = 150, now = Date.now() }) {
+export async function collect({ storage, maxTracks = 150, budgetMs = 3.5 * 60000, now = Date.now() }) {
   const cfg = JSON.parse(JSON.stringify(config));
   const core = createCore(cfg, {
     riverData, profilesData, storage, offlineGauge: false,
@@ -78,7 +78,7 @@ export async function collect({ storage, maxTracks = 150, now = Date.now() }) {
   };
 
   const before = new Set(core.passages.items.map((p) => p.mmsi + '|' + p.passedAt));
-  await core.passages.loadHistory({ maxTracks, directions: cfg.directions ?? ['upstream'] });
+  await core.passages.loadHistory({ maxTracks, budgetMs, directions: cfg.directions ?? ['upstream'] });
   core.gauge.state = current;
 
   // Pegel zur Durchfahrt nachtragen

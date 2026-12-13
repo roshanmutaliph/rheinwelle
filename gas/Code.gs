@@ -14,7 +14,8 @@ var BLATT = 'Durchfahrten';
 var ZUSTAND_DATEI = 'rheinwelle-zustand.json';
 
 // --- Browser-Funktionen nachbilden, die der App-Kern erwartet -------------------
-var setTimeout = function (fn, ms) { Utilities.sleep(Math.min(ms || 0, 30000)); fn(); return 0; };
+// kurze Pausen weglassen (ein Abruf dauert ohnehin ~1–2 s), lange Pausen (Open Waters bremst) kürzen
+var setTimeout = function (fn, ms) { if (ms >= 1000) Utilities.sleep(Math.min(ms, 8000)); fn(); return 0; };
 var AbortSignal = { timeout: function () { return undefined; } };
 var fetch = function (url, opts) {
   try {
