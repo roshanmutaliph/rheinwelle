@@ -307,7 +307,6 @@
         <option value="2" selected>ab „brauchbar“</option>
         <option value="3">ab „gut“</option>
       </select>
-      <button id="notifyBtn" type="button">🔔 Hinweis 10 min vorher</button>
     </div>
     <div class="list" id="list"></div>
   </section>
@@ -394,7 +393,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.10.4"></script>
+<script src="app.js?v=3.10.5"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -988,32 +987,8 @@ function renderMap() {
   }
 }
 
-// ---------------- Hinweise
-function updateNotifyBtn() { $('notifyBtn').classList.toggle('on', notifyOn); $('notifyBtn').textContent = notifyOn ? '🔔 Hinweise an' : '🔔 Hinweis 10 min vorher'; }
-$('notifyBtn').onclick = async () => {
-  if (!notifyOn) {
-    if (!('Notification' in window)) { alertText('Dieser Browser unterstützt keine Benachrichtigungen.'); return; }
-    if (!window.isSecureContext) { alertText('Benachrichtigungen gehen nur über https oder direkt auf localhost.'); return; }
-    const perm = await Notification.requestPermission();
-    if (perm !== 'granted') return;
-  }
-  notifyOn = !notifyOn;
-  try { localStorage.setItem('rw-notify', notifyOn ? '1' : '0'); } catch {}
-  updateNotifyBtn();
-};
-function alertText(t) { $('banner').insertAdjacentHTML('afterbegin', `<div class="banner">${esc(t)}</div>`); }
-function checkNotify() {
-  if (!notifyOn || !data || !window.Notification || Notification.permission !== 'granted') return;
-  const min = Math.max(5, Number($('filter').value));
-  for (const v of data.revierVessels) {
-    const s = (Date.parse(v.revier.entryAt) - Date.now()) / 1000;
-    if (v.points.points >= min && s > 0 && s < 600 && !notified.has('r' + v.mmsi)) {
-      notified.add('r' + v.mmsi);
-      new Notification(`${v.points.points}/10: ${v.name} in ${Math.round(s / 60)} min im Revier`, { body: `~${fmtNum(v.wake.heights[0].h, 2)} m bei ${v.wake.heights[0].d} m · Welle ${fmtNum(v.wake.heckSpeed_kmh)} km/h · ${dirLabel(v.direction).t}`, tag: 'r' + v.mmsi });
-      navigator.vibrate?.([200, 100, 200]);
-    }
-  }
-}
+// ---------------- Hinweise (Knopf entfernt; nichts mehr senden)
+function checkNotify() {}
 $('filter').onchange = () => { try { localStorage.setItem('rw-filter', $('filter').value); } catch {} renderAll(); };
 
 // ---------------- Laden
@@ -1041,7 +1016,6 @@ function tick() {
   document.querySelectorAll('[data-rv]').forEach((el) => { if (!data) return; const v = data.revierVessels.find((x) => x.revier.entryAt === el.dataset.rv); if (v) { const t = revierTime(v); el.innerHTML = `${t.big}<small>${t.unit}</small>`; } });
   document.querySelectorAll('[data-cd3]').forEach((el) => { const c = countdown(el.dataset.cd3); el.textContent = c.past ? 'vorbei' : c.big === 'jetzt' ? 'jetzt' : 'in ' + c.big + ' ' + c.unit; });
 }
-updateNotifyBtn();
 load().then(route).then(() => loadSlot());
 setInterval(load, 10000);
 setInterval(tick, 1000);
