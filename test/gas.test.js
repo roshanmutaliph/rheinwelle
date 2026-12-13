@@ -42,14 +42,14 @@ test('Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle', { ski
   const rows = []; let file = '{}'; const triggers = [];
   const sheet = {
     getLastRow: () => rows.length, appendRow: (r) => rows.push(r), setFrozenRows() {},
-    getRange: (a, b, n, m) => ({ setFontWeight() {}, setNumberFormat() {}, setValues: (vals) => { assert.equal(a, rows.length + 1); rows.push(...vals); } }),
+    getRange: (a, b, n, m) => ({ setFontWeight() {}, setNumberFormat() {}, sort() {}, setValues: (vals) => { assert.equal(a, rows.length + 1); rows.push(...vals); } }),
   };
   const ctx = vm.createContext({
     console: { log() {}, warn() {} }, UrlFetchApp,
     Utilities: { sleep() {} },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ setProperty() {} }) },
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'x', getSheetByName: () => sheet, insertSheet: () => sheet }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'x', getSheetByName: (n) => (n === 'Durchfahrten' ? sheet : null), insertSheet: () => sheet, getSheets: () => [sheet], deleteSheet() {} }) },
     DriveApp: { getFileById: () => ({ getParents: () => ({ hasNext: () => false }), moveTo() {} }), getRootFolder: () => ({ getId: () => 'root', getFilesByName: () => ({ hasNext: () => true, next: () => fileObj }), getFoldersByName: () => ({ hasNext: () => false }), createFolder: () => ({}) }) },
     ScriptApp: { getProjectTriggers: () => triggers, deleteTrigger() {}, newTrigger: (fn) => ({ timeBased: () => ({ everyHours: (h) => ({ create: () => triggers.push({ fn, h, getHandlerFunction: () => fn }) }) }) }) },
   });
