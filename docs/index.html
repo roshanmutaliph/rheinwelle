@@ -151,6 +151,16 @@
   .cta { display: block; text-align: center; margin-top: 14px; padding: 18px 16px; border-radius: 16px; background: linear-gradient(135deg, #f2c46d, #e8a54b); color: #1a1205; font-weight: 800; font-size: 1.08rem; text-decoration: none; box-shadow: 0 6px 24px rgba(242,196,109,.18); }
   .cta small { display: block; font-weight: 500; font-size: .85rem; margin-top: 4px; opacity: .85; }
   .cta:active { transform: translateY(1px); }
+  .cta.today { background: linear-gradient(135deg, #7fd8c9, #4fb3a6); color: #062320; box-shadow: 0 6px 24px rgba(127,216,201,.18); margin: 0 0 18px; }
+  .tday { display: grid; grid-template-columns: 86px 1fr auto; gap: 12px; align-items: center; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+  .tday .t { font-weight: 800; font-size: 1.15rem; line-height: 1.1; }
+  .tday .t small { display: block; font-weight: 500; font-size: .72rem; color: var(--muted); margin-top: 3px; }
+  .tday .name { font-weight: 700; }
+  .tday .sub { color: var(--muted); font-size: .8rem; margin-top: 2px; }
+  .tday .w { text-align: right; }
+  .tday.top { border-color: var(--sand); }
+  .sunline { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: .85rem; margin: -4px 0 12px; }
+  .sunline b { color: var(--text); }
   .back { color: var(--foam); text-decoration: none; font-weight: 600; }
   .cand.rated { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; }
   .cand.rated .sub { color: var(--muted); font-size: .8rem; }
@@ -257,6 +267,8 @@
     </div>
   </div>
 
+  <a href="#heute" class="cta today" id="ctaToday">🚢 Schiffe Heute<small>Alle Bergfahrer, die bis Sonnenuntergang ins Revier kommen</small></a>
+
   <section>
     <h2>Zeitstrahl <span id="tlHint">Balkenhöhe = geschätzte Wellenhöhe</span></h2>
     <div class="timeline" id="timeline"></div>
@@ -310,6 +322,23 @@
 
   </div><!-- /mainView -->
 
+  <div id="todayPage" hidden>
+    <section>
+      <a href="#" class="back">← Zurück zur Übersicht</a>
+      <h2 style="margin-top:14px">Schiffe heute <span id="todayMeta"></span></h2>
+      <div class="sunline" id="todaySun"></div>
+      <div class="controls" style="margin:0 0 10px">
+        <select id="todayFilter">
+          <option value="0" selected>alle Schiffe</option>
+          <option value="5">ab 5 Punkten</option>
+          <option value="7">ab 7 Punkten</option>
+        </select>
+      </div>
+      <div id="todayList" class="log"></div>
+      <p class="hint" id="todayHint" style="margin-top:12px"></p>
+    </section>
+  </div>
+
   <div id="ratePage" hidden>
     <section>
       <a href="#" class="back">← Zurück zur Übersicht</a>
@@ -338,7 +367,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.8.1"></script>
+<script src="app.js?v=3.9.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -754,11 +783,58 @@ async function loadHist() {
   clearTimeout(histTimer);
   if (histData.status.running && !$('ratePage').hidden) histTimer = setTimeout(loadHist, 3000);
 }
+// ---------------- Schiffe heute (bis Sonnenuntergang)
+let todayData = null, todayTimer = null;
+const PLACES = [[700, 'Köln-Merkenich'], [708, 'Leverkusen'], [718, 'Monheim'], [725, 'Dormagen'], [735, 'Düsseldorf-Benrath'], [752, 'Düsseldorf'], [760, 'Düsseldorf-Kaiserswerth'], [999, 'Krefeld-Uerdingen']];
+const placeAt = (km) => (PLACES.find(([k]) => km < k) ?? PLACES[PLACES.length - 1])[1];
+function renderToday() {
+  const d = todayData;
+  if (!d) return;
+  const sunset = d.sunset ? fmtTime(d.sunset) : '–';
+  $('todaySun').innerHTML = `<span>🌅 Sonnenuntergang <b class="num">${sunset} Uhr</b></span>${d.fetchedAt ? `<span>Stand <b class="num">${fmtTime(d.fetchedAt)} Uhr</b></span>` : ''}`;
+  const min = Number($('todayFilter').value);
+  const items = d.list.filter((v) => v.points.points >= min);
+  const best = [...d.list].sort((a, b) => b.points.exact - a.points.exact).slice(0, 3).map((v) => v.mmsi);
+  $('todayMeta').textContent = d.afterSunset ? '' : `${items.length} von ${d.list.length} Schiffen`;
+  if (d.afterSunset) {
+    $('todayList').innerHTML = `<div class="empty" style="padding:16px">Die Sonne ist um ${sunset} Uhr untergegangen. Morgen früh geht's hier weiter.</div>`;
+  } else if (!items.length) {
+    $('todayList').innerHTML = `<div class="empty" style="padding:16px">${d.list.length ? 'Kein Schiff über dieser Schwelle bis Sonnenuntergang.' : d.error ? 'Schiffsdaten gerade nicht abrufbar: ' + esc(d.error) : 'Bis Sonnenuntergang ist kein Bergfahrer in Sicht.'}</div>`;
+  } else {
+    $('todayList').innerHTML = items.map((v) => {
+      const inside = Date.parse(v.revier.entryAt) <= Date.now() + 15000;
+      const c = countdown(v.revier.entryAt);
+      const where = v.distanceKm > 1 ? `noch ${fmtNum(v.distanceKm, 0)} km · bei ${placeAt(v.revier.entryKm + v.distanceKm)}` : 'kurz vor dem Revier';
+      return `<div class="tday ${best.includes(v.mmsi) && v.points.points >= 7 ? 'top' : ''}">
+        <div class="t num">${inside ? 'jetzt' : 'ca. ' + fmtTime(v.revier.entryAt)}<small>${inside ? 'im Revier bis ' + fmtTime(v.revier.exitAt) : `in ${c.big} ${c.unit} · ±${v.etaPlusMinusMin} min`}</small></div>
+        <div><div class="name">${esc(v.name)}${best.includes(v.mmsi) && v.points.points >= 7 ? ' <span class="tag">Top heute</span>' : ''}</div>
+          <div class="sub">${esc(shipLine(v))}</div>
+          <div class="sub num">${inside ? 'gerade im Revier' : esc(where)} · ${fmtNum(v.sogKnots * 1.852)} km/h</div></div>
+        <div class="w"><b class="num">${fmtNum(v.wake.heights[0].h, 2)} m</b><br>${ptsBadge(v, 'margin-top:4px;display:inline-block')}</div>
+      </div>`;
+    }).join('');
+  }
+  $('todayHint').innerHTML = d.demo ? 'Demo-Modus: simulierte Schiffe.' :
+    `Die App sieht Schiffe flussab bis etwa Rhein-km ${d.coverageKm} (Krefeld-Uerdingen). Schiffe, die heute noch weiter weg sind, tauchen im Laufe des Tages auf. Die Ankunftszeit ist eine Schätzung aus der jetzigen Fahrt; legt ein Schiff unterwegs an (z. B. in Neuss oder Düsseldorf), kommt es später oder gar nicht.`;
+}
+async function loadToday(force = false) {
+  try { todayData = await (await fetch('/api/heute' + (force ? '?neu=1' : ''), { cache: 'no-store' })).json(); } catch { /* nächster Versuch */ }
+  renderToday();
+  clearTimeout(todayTimer);
+  if (!$('todayPage').hidden) todayTimer = setTimeout(loadToday, 60000);
+}
+$('todayFilter').addEventListener('change', renderToday);
+$('todayPage').querySelector('.back').addEventListener('click', (e) => { e.preventDefault(); history.length > 1 && location.hash === '#heute' ? history.back() : (location.hash = ''); });
+
 async function route() {
-  const sub = location.hash === '#bewerten';
-  $('mainView').hidden = sub;
-  $('ratePage').hidden = !sub;
+  const page = location.hash === '#bewerten' ? 'rate' : location.hash === '#heute' ? 'today' : 'main';
+  const sub = page === 'rate';
+  $('mainView').hidden = page !== 'main';
+  $('ratePage').hidden = page !== 'rate';
+  $('todayPage').hidden = page !== 'today';
   window.scrollTo(0, 0);
+  if (page === 'today') { clearTimeout(histTimer); $('todayList').innerHTML = '<div class="empty" style="padding:16px">Suche Schiffe zwischen Krefeld und Köln …</div>'; loadToday(); return; }
+  clearTimeout(todayTimer);
   if (!sub) { clearTimeout(histTimer); if (map) setTimeout(() => map.invalidateSize(), 50); return; }
   if (Date.now() - lastReload > 10 * 60000) {
     lastReload = Date.now();

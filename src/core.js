@@ -12,6 +12,8 @@ import { ShipMemory } from './shipmemory.js';
 import { Ratings } from './ratings.js';
 import { Passages } from './passages.js';
 import { PointScale, rideScore } from './scale.js';
+import { sunTimes } from './sun.js';
+import { mapOpenWatersFeature } from './openwaters-map.js';
 import { WindService, windVsRiver, compassName, beaufort } from './wind.js';
 
 export function createCore(config, { riverData, profilesData, storage, offlineGauge = false, createProvider, onPassage = null }) {
@@ -102,6 +104,72 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     lastForecast.clear();
     storage?.write('einstellungen', { spot: { lat, lon, name: config.spot.name } });
     return p;
+  }
+
+  // ---------------- Schiffe heute: alle Bergfahrer, die bis Sonnenuntergang ins Revier kommen.
+  // Dafür ein größerer Ausschnitt flussab bis Duisburg-Süd (so weit reicht die Flussachse),
+  // per Abruf alle paar Minuten – nicht über den Live-Stream.
+  const FAR_BBOX = [50.93, 6.6, 51.34, 7.06];
+  const farStore = new VesselStore(river);
+  const far = { fetchedAt: 0, loading: null, error: null, count: 0 };
+  const coverageKm = Math.round(river.project(...riverData.coordinates[riverData.coordinates.length - 1]).km);
+  function refreshFar(force = false) {
+    if (config.provider === 'demo') return Promise.resolve();
+    if (far.loading) return far.loading;
+    if (!force && Date.now() - far.fetchedAt < 4 * 60000) return Promise.resolve();
+    far.loading = (async () => {
+      try {
+        const res = await fetch(`https://ais.openwaters.io/v1/vessels?bbox=${FAR_BBOX.join(',')}&max_age=1800`);
+        if (!res.ok) throw new Error(`Open Waters antwortet mit ${res.status}`);
+        const j = await res.json();
+        for (const f of j.features ?? []) for (const m of mapOpenWatersFeature(f)) farStore.ingest(m, m.t ?? Date.now());
+        far.fetchedAt = Date.now();
+        far.count = (j.features ?? []).length;
+        far.error = null;
+      } catch (e) {
+        far.error = String(e.message ?? e);
+      } finally {
+        far.loading = null;
+      }
+    })();
+    return far.loading;
+  }
+  function todayList(now = Date.now()) {
+    const sun = sunTimes(new Date(now), config.spot.lat, config.spot.lon);
+    const sunset = sun.sunset?.getTime() ?? now;
+    const m = { ...config.model, horizonMin: Math.max(0, (sunset - now) / 60000) + 30, staleAfterSec: 2400 };
+    farStore.prune(now);
+    const byMmsi = new Map();
+    for (const v of farStore.list()) byMmsi.set(v.mmsi, v);
+    for (const v of store.list()) byMmsi.set(v.mmsi, v); // Live-Daten sind genauer
+    const g = gauge.state;
+    const env = { gaugeCm: g.gaugeCm, dischargeM3s: g.dischargeM3s };
+    const list = [];
+    for (const v of byMmsi.values()) {
+      const r = forecastVessel(v, spotProjection, env, ctx, m, now);
+      if (r.excluded || !r.revier || !r.wake) continue;
+      const entry = Date.parse(r.revier.entryAt), exit = Date.parse(r.revier.exitAt);
+      if (exit < now || entry > sunset) continue;
+      r.wake.modelPoints = scale.points(r.wake.rawScore, now, r.mmsi);
+      r.points = ratings.expected(r, r.wake.modelPoints);
+      // Unsicherheit der Ankunftszeit wächst mit der Strecke
+      r.etaPlusMinusMin = Math.max(2, Math.round(((entry - now) / 60000) * (config.model.etaUncertaintyFraction ?? 0.08) * 1.5));
+      r.distanceKm = Math.max(0, Number(((r.position?.km ?? v.position?.km ?? 0) - (profiles.revier?.bisKm ?? 0)).toFixed(1)));
+      r.live = store.list().some((x) => x.mmsi === v.mmsi);
+      list.push(r);
+    }
+    list.sort((a, b) => Date.parse(a.revier.entryAt) - Date.parse(b.revier.entryAt));
+    return {
+      generatedAt: new Date(now).toISOString(),
+      sunrise: sun.sunrise?.toISOString() ?? null,
+      sunset: sun.sunset?.toISOString() ?? null,
+      afterSunset: now > sunset,
+      coverageKm,
+      fetchedAt: far.fetchedAt ? new Date(far.fetchedAt).toISOString() : null,
+      error: far.error,
+      demo: config.provider === 'demo',
+      list,
+    };
   }
 
   function board(now = Date.now()) {
@@ -220,6 +288,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
    */
   function handleApi(method, path, query = {}, body = {}) {
     if (path === '/api/board') return { status: 200, json: board() };
+    if (path === '/api/heute') return refreshFar(query.neu === '1').then(() => ({ status: 200, json: todayList() }));
     if (path === '/api/health') return { status: 200, json: { ok: true, provider: provider.status, vessels: store.vessels.size, messages: store.messageCount } };
     if (path === '/api/river') return { status: 200, json: riverData };
     if (path === '/api/profil') {
@@ -267,5 +336,5 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  return { provider, gauge, wind, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
+  return { provider, gauge, wind, todayList, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
 }

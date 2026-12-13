@@ -77,7 +77,7 @@ window.fetch = async (input, init = {}) => {
   if (init.body) {
     try { body = JSON.parse(init.body); } catch { body = {}; }
   }
-  const r = core.handleApi(method, path, Object.fromEntries(url.searchParams), body);
+  const r = await core.handleApi(method, path, Object.fromEntries(url.searchParams), body);
   if (!r) return new Response('Nicht gefunden', { status: 404 });
   if (r.text != null) return new Response(r.text, { status: r.status, headers: { 'Content-Type': r.type } });
   return new Response(JSON.stringify(r.json), { status: r.status, headers: { 'Content-Type': 'application/json' } });
