@@ -65,6 +65,9 @@ function blatt_() {
     sh.setFrozenRows(1);
     sh.getRange(1, 1, 1, Rheinwelle.COLUMNS.length).setFontWeight('bold');
     sh.getRange('A:A').setNumberFormat('dd.MM.yyyy');
+  } else if (sh.getLastColumn() < Rheinwelle.COLUMNS.length) {
+    // neue Spalten (z. B. „Ziel (AIS)“) hinten anfügen – vorhandene Zeilen bleiben, wie sie sind
+    sh.getRange(1, 1, 1, Rheinwelle.COLUMNS.length).setValues([Rheinwelle.COLUMNS]).setFontWeight('bold');
   }
   return sh;
 }
@@ -83,7 +86,8 @@ async function sammeln() {
       sh.getRange(sh.getLastRow() + 1, 1, ergebnis.rows.length, ergebnis.rows[0].length).setValues(ergebnis.rows);
       // zeitlich sortieren (nachgeladene Fahrten können älter sein als schon eingetragene)
       var n = Rheinwelle.COLUMNS.length;
-      if (sh.getLastRow() > 2) sh.getRange(2, 1, sh.getLastRow() - 1, n).sort({ column: n, ascending: true });
+      var cT = Rheinwelle.COLUMNS.indexOf('Zeitpunkt (UTC)') + 1;
+      if (sh.getLastRow() > 2) sh.getRange(2, 1, sh.getLastRow() - 1, n).sort({ column: cT, ascending: true });
     }
     sp.sichern();
     var info = 'Geprüft: ' + ergebnis.status.checked + ' von ' + ergebnis.status.total + ' Fahrtspuren, neu eingetragen: ' + ergebnis.newCount +

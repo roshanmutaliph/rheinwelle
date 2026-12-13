@@ -16,6 +16,7 @@ import { sunTimes } from './sun.js';
 import { Calibration, windAgainstFlow } from './calibration.js';
 import { SharedRatings } from './shared.js';
 import { ShipSpeeds } from './shipspeeds.js';
+import { parseDestination, endsBeforeRevier } from './destination.js';
 import { mapOpenWatersFeature } from './openwaters-map.js';
 import { WindService, windVsRiver, compassName, beaufort } from './wind.js';
 
@@ -162,6 +163,14 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
    * in dem die meisten gut bewerteten Schiffe ins Revier kommen.
    * „Gut“ = ab 7 Punkten; gibt es keins, ab 5 Punkten.
    */
+  /** Fahrtziel lesen und prüfen, ob der Bergfahrer schon vor dem Revier hält. */
+  function markDestination(r, v) {
+    r.dest = parseDestination(r.destination ?? v?.destination);
+    r.endsBefore = endsBeforeRevier(r.dest, { posKm: v?.position?.km ?? null, direction: r.direction, group: r.category, revier: profiles.revier });
+    return r;
+  }
+  const rides = (r) => r.endsBefore?.state !== 'vorher';
+
   /** Übliches Tempo des Schiffs im Revier anhängen (aus Datenbank und eigenen Fahrten). */
   function withTypical(v) {
     const t = speeds.get(v.mmsi);
@@ -171,7 +180,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
   function bestSlot(list, now, maxMin = 120) {
     const LEAD = 5 * 60000, TAIL = 10 * 60000, MAX = maxMin * 60000;
     for (const thr of [7, 5]) {
-      const good = list.filter((v) => v.points.points >= thr)
+      const good = list.filter((v) => v.points.points >= thr && v.endsBefore?.state !== 'vorher')
         .map((v) => ({ v, t: Math.max(now, Date.parse(v.revier.entryAt)) }))
         .sort((a, b) => a.t - b.t);
       if (!good.length) continue;
@@ -183,7 +192,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
         const score = ships.length * 100 + ships.reduce((s, x) => s + x.v.points.exact, 0);
         if (!best || score > best.score) best = { score, ships, from: Math.max(now, good[i].t - LEAD), to: good[j].t + TAIL };
       }
-      const all = list.filter((v) => { const t = Date.parse(v.revier.entryAt); return t >= best.from && t <= best.to; });
+      const all = list.filter((v) => v.endsBefore?.state !== 'vorher').filter((v) => { const t = Date.parse(v.revier.entryAt); return t >= best.from && t <= best.to; });
       return {
         from: new Date(best.from).toISOString(),
         to: new Date(best.to).toISOString(),
@@ -207,7 +216,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const env = { gaugeCm: g.gaugeCm, dischargeM3s: g.dischargeM3s };
     const list = [];
     for (const v of byMmsi.values()) {
-      const r = forecastVessel(withTypical(v), spotProjection, env, ctx, m, now);
+      const r = markDestination(forecastVessel(withTypical(v), spotProjection, env, ctx, m, now), v);
       if (r.excluded || !r.revier || !r.wake) continue;
       const entry = Date.parse(r.revier.entryAt), exit = Date.parse(r.revier.exitAt);
       if (exit < now || entry > sunset) continue;
@@ -240,7 +249,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     for (const v of store.list()) memory.observe(v, now);
     const g = gauge.state;
     const env = { gaugeCm: g.gaugeCm, dischargeM3s: g.dischargeM3s };
-    const results = store.list().map((v) => forecastVessel(withTypical(v), spotProjection, env, ctx, config.model, now));
+    const results = store.list().map((v) => markDestination(forecastVessel(withTypical(v), spotProjection, env, ctx, config.model, now), v));
     const upcoming = results
       .filter((r) => !r.excluded)
       .sort((a, b) => Date.parse(a.waveAt) - Date.parse(b.waveAt));
@@ -267,7 +276,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const revierList = upcoming
       .filter((r) => r.revier && r.wake && Date.parse(r.revier.exitAt) > now)
       .sort((a, b) => Date.parse(a.revier.entryAt) - Date.parse(b.revier.entryAt));
-    const bestRide = [...revierList].sort((a, b) => b.points.exact - a.points.exact || b.wake.score - a.wake.score)[0] ?? null;
+    const bestRide = [...revierList].filter(rides).sort((a, b) => b.points.exact - a.points.exact || b.wake.score - a.wake.score)[0] ?? null;
     const best = [...future].sort((a, b) => b.waveHeight_m - a.waveHeight_m)[0] ?? null;
     const others = store.list()
       .filter((v) => v.position && now - v.position.t < config.model.staleAfterSec * 1000)
