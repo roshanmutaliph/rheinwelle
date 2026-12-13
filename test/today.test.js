@@ -70,6 +70,9 @@ test('Zeitslot des Tages: höchstens 2 Stunden, die meisten guten Schiffe', asyn
   // keine guten Schiffe → ab 5 Punkten; gar keine → null
   assert.equal(core.bestSlot([mk(10, 5), mk(50, 6)], now).threshold, 5);
   assert.equal(core.bestSlot([mk(10, 2)], now), null);
+  // Schiffe, die vor dem Revier halten, zählen nicht
+  const stops = { ...mk(20, 10), endsBefore: { state: 'vorher', text: 'Ziel Leverkusen' } };
+  assert.equal(core.bestSlot([stops], now)?.threshold ?? null, null);
 });
 
 test('Frühe Prognose nutzt das übliche Tempo des Schiffs im Revier', async () => {

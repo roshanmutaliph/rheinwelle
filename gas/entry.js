@@ -42,10 +42,11 @@ export function sheetRow(p) {
     r1(p.sogKnots != null ? p.sogKnots * 1.852 : null), r1(p.stwKnots != null ? p.stwKnots * 1.852 : null), r1(p.waveSpeed_kmh), r1(p.height30_m, 2),
     points, by, r1(p.gaugeCm, 0), r1(p.windKmh, 0), r1(p.gustsKmh, 0), p.windDirDeg == null ? '' : `${compassName(p.windDirDeg)} (${Math.round(p.windDirDeg)}°)`, p.source === 'live' ? 'live gesehen' : 'aus Fahrtspur nachgeladen',
     p.passedAt,
+    p.destination ?? '',
   ];
 }
 
-export const COLUMNS = [...CSV_COLS, 'Zeitpunkt (UTC)'];
+export const COLUMNS = [...CSV_COLS.filter((c) => c !== 'Ziel (AIS)'), 'Zeitpunkt (UTC)', 'Ziel (AIS)'];
 
 /**
  * Ein Durchgang. storage: { read(key), write(key, obj) }.
