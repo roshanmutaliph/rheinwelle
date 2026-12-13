@@ -84,7 +84,11 @@ export class RiverProfiles {
     this.source = json.quelle;
     this.glwCm = json.glwCm;
     this.revier = json.revier ?? null;
-    this.sections = json.profile
+    const rv = json.revier;
+    const inRevier = (km) => !rv || (km >= rv.vonKm - 0.05 && km <= rv.bisKm + 0.05);
+    const all = json.profile;
+    const within = all.filter((p) => inRevier(p.riverKm));
+    this.sections = (within.length ? within : all)
       .map((p) => new CrossSection({ ...p, quelle: json.quelle, glwCm: json.glwCm }))
       .sort((a, b) => a.riverKm - b.riverKm);
   }

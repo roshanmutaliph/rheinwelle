@@ -3,8 +3,8 @@
  "bezug": "offset_m = Abstand zur Flussachse in Metern, positiv = rechtes Ufer in Fließrichtung (Stammheim), negativ = linkes Ufer (Niehl). depthAtGlW_m = Wassertiefe beim Gleichwertigen Wasserstand (GlW Köln 139 cm). Bei anderem Pegel wird die Differenz zum GlW auf jede Tiefe addiert.",
  "glwCm": 139,
  "revier": {
-  "name": "Niehler Hafen – Mülheimer Brücke",
-  "vonKm": 691.9,
+  "name": "Niehler Hafen – Rhein-km 693",
+  "vonKm": 693.0,
   "bisKm": 695.8
  },
  "profile": [

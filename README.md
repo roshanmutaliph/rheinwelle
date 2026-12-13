@@ -1,6 +1,6 @@
 # Rheinwelle Köln Nord
 
-Die App zeigt für jedes Schiff, das durch euer Revier **Niehler Hafen (km 695,8) – Mülheimer Brücke (km 691,9)** fährt:
+Die App zeigt für jedes Schiff, das durch euer Revier **Niehler Hafen (km 695,8) – Rhein-km 693** fährt:
 - **wann** es dort ist,
 - **wie hoch** seine Welle 30, 60 und 100 m neben der Bordwand wird,
 - **wie schnell** die Welle läuft, also ob sie einen Pumpfoil trägt,
@@ -208,7 +208,7 @@ Deshalb zeigt die App **nur Bergfahrer**. Wer Talfahrer wieder sehen will, setzt
 - **Höhe:** Mittel aus 30 und 60 m Abstand, ab 0,12 m zählt es, ab 0,30 m ist es gut.
 - **Wellentempo:** ab 10 km/h trägt es, ab 13 km/h ist es gut.
 
-**Zeitfenster.** Für jedes Schiff zeigt die App, wann der Bug ins Revier einfährt und wann das Heck es wieder verlässt. Bergfahrer kommen vom Niehler Hafen, Talfahrer von der Mülheimer Brücke.
+**Zeitfenster.** Für jedes Schiff zeigt die App, wann der Bug ins Revier einfährt und wann das Heck es wieder verlässt. Bergfahrer kommen vom Niehler Hafen, Talfahrer von Rhein-km 693.
 
 **Abstand.** Die Heckwelle ist innerhalb der Einflussbreite (bei einem 110-m-Schiff etwa ±100 m) fast gleich hoch. Näher ranfahren bringt deshalb oft kaum mehr Höhe; die App weist darauf hin.
 
