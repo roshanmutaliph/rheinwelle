@@ -76,7 +76,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       revierLine.push([Number(p.lat.toFixed(6)), Number(p.lon.toFixed(6))]);
     }
   }
-  // Richtung, in die der Rhein im Revier fließt (von der Mülheimer Brücke zum Niehler Hafen)
+  // Richtung, in die der Rhein im Revier fließt (von Rhein-km 693 zum Niehler Hafen)
   let revierFlowBearing = null;
   if (revierLine.length > 1) {
     const [a, b] = [revierLine[0], revierLine[revierLine.length - 1]];

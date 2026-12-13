@@ -207,7 +207,7 @@ test('Mitsurfen: Heckwelle läuft mit Fahrt durchs Wasser, Bugwellen mit 82 %', 
   const up = simulate({ dir: 'upstream', kmh: 10, startOffset_m: 3000 });
   assert.ok(up.wake, 'Revier-Vorhersage vorhanden');
   assert.ok(Math.abs(up.wake.bugSpeed_kmh / up.wake.heckSpeed_kmh - 0.816) < 0.01);
-  assert.equal(up.wake.stations.length, 5);
+  assert.equal(up.wake.stations.length, 4); // Querprofile km 693,3 – 695,2
   const h = up.wake.heights;
   assert.ok(h[0].h >= h[2].h, 'näher am Schiff ist die Welle höher');
   const down = simulate({ dir: 'downstream', kmh: 10, startOffset_m: -3000, lane: -50 });

@@ -3,7 +3,7 @@
  *
  * Läuft auf Googles Servern. Alle 2 Stunden fragt er bei Open Waters nach,
  * welche Bergfahrer in den letzten 48 Stunden durchs Revier Niehler Hafen –
- * Mülheimer Brücke gefahren sind, berechnet Welle und Punkte und schreibt jede
+ * Rhein-km 693 gefahren sind, berechnet Welle und Punkte und schreibt jede
  * neue Durchfahrt als Zeile in das Blatt „Durchfahrten“.
  *
  * Einrichten: einmal die Funktion  einrichten  ausführen.
@@ -138,7 +138,7 @@ var BW_SPALTEN = [
   ['points', 'Punkte'], ['group', 'Typ'], ['load', 'Beladung'], ['direction', 'Richtung'],
   ['modelPoints', 'Rechnung (Punkte)'], ['modelPointsRaw', 'Rechnung roh'], ['rawScore', 'Rohwert'],
   ['height30_m', 'Welle 30 m'], ['waveSpeed_kmh', 'Wellentempo km/h'], ['stwKnots', 'Fahrt durchs Wasser kn'], ['sogKnots', 'Fahrt über Grund kn'],
-  ['draught', 'Tiefgang m'], ['loadRatio', 'Beladung (0–1)'], ['length', 'Länge m'], ['gaugeCm', 'Pegel cm'],
+  ['draught', 'Tiefgang m'], ['cargoTonnes', 'Ladung t'], ['length', 'Länge m'], ['gaugeCm', 'Pegel cm'],
   ['windKmh', 'Wind km/h'], ['windDirDeg', 'Wind aus °'], ['windAgainstKmh', 'Wind gegen Strömung km/h'],
   ['device', 'Gerät'], ['updatedAt', 'geändert am (UTC)'],
 ];
