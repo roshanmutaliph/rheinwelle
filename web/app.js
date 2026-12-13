@@ -51,6 +51,7 @@ const core = createCore(config, { riverData, profilesData, storage, offlineGauge
 core.gauge.start();
 core.wind.start();
 core.shared?.start();
+core.speeds.start();
 core.provider.start();
 
 // Handy war gesperrt / Tab im Hintergrund → beim Zurückkommen alles auffrischen

@@ -71,3 +71,27 @@ test('Zeitslot des Tages: höchstens 2 Stunden, die meisten guten Schiffe', asyn
   assert.equal(core.bestSlot([mk(10, 5), mk(50, 6)], now).threshold, 5);
   assert.equal(core.bestSlot([mk(10, 2)], now), null);
 });
+
+test('Frühe Prognose nutzt das übliche Tempo des Schiffs im Revier', async () => {
+  const config = read('config.json');
+  const riverData = read('data/rhein.json');
+  const river = new River(riverData.coordinates, config.river.kmAnchor);
+  const now = Date.parse('2026-12-13T10:00:00Z');
+  const p1 = river.pointAt(730 * 1000 - river.kmOffset), p0 = river.pointAt(730.3 * 1000 - river.kmOffset);
+  const cog = (Math.atan2((p1.lon - p0.lon) * Math.cos(p1.lat * Math.PI / 180), p1.lat - p0.lat) * 180 / Math.PI + 360) % 360;
+  const feats = [{ properties: { mmsi: 211000020, name: 'SCHNELL', length: 110, beam: 11.4, draught: 1.6, sog: 5.5, cog, seen: new Date(now - 60000).toISOString() }, geometry: { coordinates: [p1.lon, p1.lat] } }];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ features: feats }) });
+  try {
+    const mk = () => createCore(structuredClone(config), { riverData, profilesData: read('data/querprofile.json'), storage: null, offlineGauge: true, createProvider: () => ({ start() {}, status: {} }) });
+    const plain = mk(); await plain.refreshFar(true);
+    const known = mk(); await known.refreshFar(true);
+    known.speeds.remote = { 211000020: { n: 3, stwKmh: 12 * 1.852 } };
+    const a = plain.todayList(now).list[0], b = known.todayList(now).list[0];
+    assert.equal(a.stwSource, 'jetzt');
+    assert.equal(b.stwSource.n, 3);
+    assert.ok(b.speedThroughWaterKnots > a.speedThroughWaterKnots + 1, `${a.speedThroughWaterKnots} → ${b.speedThroughWaterKnots}`);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

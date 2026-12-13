@@ -199,8 +199,53 @@ function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+/** Übliches Tempo durchs Wasser je Schiff (nur Bergfahrten) aus der Durchfahrten-Tabelle. */
+function schiffeStatistik_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BLATT);
+  if (!sh || sh.getLastRow() < 2) return {};
+  var kopf = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  var cM = kopf.indexOf('MMSI'), cS = kopf.indexOf('Fahrt durchs Wasser km/h'), cR = kopf.indexOf('Richtung'),
+    cD = kopf.indexOf('Tiefgang m'), cT = kopf.indexOf('Zeitpunkt (UTC)'), cN = kopf.indexOf('Schiff');
+  if (cM < 0 || cS < 0) return {};
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, kopf.length).getValues();
+  var je = {};
+  vals.forEach(function (r) {
+    var v = Number(r[cS]);
+    if (!isFinite(v) || v <= 2 || (cR >= 0 && r[cR] !== 'Berg')) return;
+    var m = String(r[cM]);
+    var x = je[m] || (je[m] = { s: [], d: [], last: null, name: '' });
+    x.s.push(v);
+    if (cD >= 0 && r[cD] !== '' && isFinite(Number(r[cD]))) x.d.push(Number(r[cD]));
+    var t = cT >= 0 ? (r[cT] instanceof Date ? r[cT].toISOString() : String(r[cT])) : null;
+    if (t && (!x.last || t > x.last)) x.last = t;
+    if (cN >= 0) x.name = String(r[cN]);
+  });
+  var med = function (a) { a = a.slice().sort(function (p, q) { return p - q; }); var k = Math.floor(a.length / 2); return a.length % 2 ? a[k] : (a[k - 1] + a[k]) / 2; };
+  var out = {};
+  Object.keys(je).forEach(function (m) {
+    var x = je[m], md = med(x.s);
+    out[m] = {
+      n: x.s.length,
+      stwKmh: Math.round(md * 10) / 10,
+      spreadKmh: x.s.length > 1 ? Math.round(med(x.s.map(function (v) { return Math.abs(v - md); })) * 10) / 10 : null,
+      draught: x.d.length ? Math.round(med(x.d) * 10) / 10 : null,
+      last: x.last,
+      name: x.name,
+    };
+  });
+  return out;
+}
+
 function doGet(e) {
   var action = e && e.parameter && e.parameter.action;
+  if (action === 'schiffe') {
+    var cache = CacheService.getScriptCache();
+    var hit = cache.get('schiffe');
+    if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+    var txt = JSON.stringify({ ok: true, ships: schiffeStatistik_() });
+    if (txt.length < 95000) cache.put('schiffe', txt, 3600);
+    return ContentService.createTextOutput(txt).setMimeType(ContentService.MimeType.JSON);
+  }
   if (action === 'bewertungen') {
     var entries = bwLesen_();
     var geraete = {};
