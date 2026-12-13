@@ -323,7 +323,7 @@
         <p><span class="sw c-sek" style="display:inline-block;width:9px;height:9px;border-radius:2px"></span> <b>Bugwellen (Sekundärwellen):</b> <code>H = A_W · f_cr · (v²/g)^4/3 · u′^−1/3</code>. A_W = 0,25 Motorschiffe, 0,35 leere und bis 0,8 beladene breite Schubverbände; f_cr wächst nahe der kritischen Geschwindigkeit bis 1,7; u′ ist der Abstand zur Bordwand, aus der Position der AIS-Antenne im Schiff berechnet.</p>
         <p>Am Heck überlagern sich beide (Heckwelle + ½ Bugwelle). Im flachen Wasser steilen die Wellen auf; höher als 0,78 × Wassertiefe wird keine Welle, dann bricht sie. Entscheidend ist die Geschwindigkeit <em>durch das Wasser</em> (Bergfahrer: über Grund + Strömung) und der Tiefgang (aus AIS) – deshalb machen beladene Bergfahrer die besten Wellen.</p>
         <p><b>Mitsurfen im Revier:</b> Für jedes Schiff wird an fünf Querprofilen zwischen Niehler Hafen und Mülheimer Brücke gerechnet, wie hoch die Welle 30, 60 und 100 m neben der Bordwand ist, und wie schnell sie gegenüber dem Wasser läuft: die Heckwelle so schnell wie das Schiff durchs Wasser fährt, die schrägen Bugwellen mit etwa 82 % davon. Unter ca. 10 km/h trägt sie einen Pumpfoil kaum – deshalb sind Talfahrer trotz schneller Fahrt über Grund oft schwach. Daraus rechnet die App Punkte von 0 bis 10 – nach Rang, verglichen mit allen Schiffen der letzten 14 Tage: 5 ist ein durchschnittliches Schiff, 9 und 10 bekommen nur die etwa 3 besten Schiffe eines Tages. Sobald ihr Schiffe bewertet, ersetzen eure Punkte nach und nach die Rechnung: zuerst für ähnliche Schiffe, und für ein Schiff, das ihr schon bewertet habt, zählt vor allem eure Bewertung (★).</p>
-        <p><b>Ladung:</b> Tonnen und Auslastung sind Schätzungen aus dem AIS-Tiefgang (Länge × Breite × Eintauchung über leer). Unmögliche Tiefgänge werden verworfen. Das Schiffsgedächtnis merkt sich für jedes Schiff den kleinsten und größten gemeldeten Tiefgang und wird mit jedem Vorbeifahren genauer.</p>
+        <p><b>Beladung:</b> Die Prozentzahl ist eine Schätzung aus dem Tiefgang, den die Besatzung ins AIS eingibt: 0 % = so tief wie leer, 100 % = voll abgeladen. Leer und voll kennt die App aus typischen Werten für die Schiffslänge; das Schiffsgedächtnis merkt sich für jedes Schiff den kleinsten und größten gemeldeten Tiefgang und wird mit jedem Vorbeifahren genauer. Unmögliche Tiefgänge werden verworfen. Vergisst die Besatzung, den Tiefgang nach dem Laden oder Löschen zu ändern, stimmt die Angabe nicht.</p>
         <p>Das Verfahren ist für Uferbelastung gemacht und an Messungen geeicht, kennt aber euer Revier nicht. Darum zählen eure Bewertungen am Ende mehr als die Rechnung.</p>
       </details>
     </div>
@@ -428,9 +428,14 @@ function renderHeader() {
   $('banner').innerHTML = banner;
 }
 
+// Beladung als ungefähre Prozentzahl (aus dem gemeldeten Tiefgang), auf 10 % gerundet
+function loadPct(v) {
+  if (v.loadRatio == null) return v.loadClass && v.loadClass !== '–' ? v.loadClass : '–';
+  return `~${Math.round(v.loadRatio * 10) * 10} %`;
+}
 function shipLine(v) {
   const bits = [v.category];
-  if (v.loadClass && v.loadClass !== '–' && v.loadClass !== 'unbekannt') bits.push(v.cargoTonnes != null ? `${v.loadClass} ~${v.cargoTonnes.toLocaleString('de-DE')} t (${Math.round(v.loadRatio * 100)} %)` : v.loadClass);
+  if (v.loadClass && v.loadClass !== '–' && v.loadClass !== 'unbekannt') bits.push(v.loadRatio != null ? `${loadPct(v)} beladen` : v.loadClass);
   if (v.length) bits.push(`${v.length} m`);
   if (v.draught) bits.push(`Tiefgang ${fmtNum(v.draught)} m`);
   return bits.join(' · ');
@@ -571,7 +576,7 @@ function renderBestRevier() {
     <div class="rowline"><span>Im Revier</span><span class="num">${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} Uhr</span></div>
     <div class="rowline"><span>Richtung</span><span>${d.i} ${d.t.split(' ')[0]}</span></div>
     <div class="rowline"><span>Welle läuft</span><span class="num">${fmtNum(v.wake.heckSpeed_kmh)} km/h</span></div>
-    <div class="rowline"><span>Ladung</span><span class="num">${v.cargoTonnes != null ? `~${v.cargoTonnes.toLocaleString('de-DE')} t · ${Math.round(v.loadRatio * 100)} %` : esc(v.loadClass)}</span></div>`;
+    <div class="rowline"><span>Beladung</span><span class="num">${esc(loadPct(v))}</span></div>`;
 }
 function renderTimelineRevier() {
   const el = $('timeline');
@@ -621,7 +626,7 @@ function renderListRevier() {
         <div><dt>Bugwellen laufen</dt><dd class="num">${fmtNum(v.wake.bugSpeed_kmh)} km/h · ${v.wake.bugWavelength_m} m lang</dd></div>
         <div><dt>Fahrt durchs Wasser</dt><dd class="num">${fmtNum(v.speedThroughWaterKnots * 1.852)} km/h (über Grund ${fmtNum(v.sogKnots * 1.852)})</dd></div>
         <div><dt>Kritische Geschw.</dt><dd class="num">${fmtNum(v.physics.vKrit_kmh)} km/h · ${Math.round(v.physics.critRatio * 100)} %</dd></div>
-        <div><dt>Ladung (geschätzt)</dt><dd class="num">${v.cargoTonnes != null ? `~${v.cargoTonnes.toLocaleString('de-DE')} t · ${Math.round(v.loadRatio * 100)} %` : esc(v.loadClass)}</dd></div>
+        <div><dt>Beladung (geschätzt)</dt><dd class="num">${esc(loadPct(v))}</dd></div>
         <div><dt>Tiefgang</dt><dd class="num">${v.draughtRejected ? 'AIS-Angabe unplausibel' : v.draught ? fmtNum(v.draught) + ' m' : 'unbekannt'} · leer ${fmtNum(v.draughtEmpty_m)} / voll ${fmtNum(v.draughtFull_m)} m${v.draughtFromMemory ? ' (aus Schiffsgedächtnis)' : ''}</dd></div>
         <div><dt>Punkte</dt><dd>${esc(ptsBasis(v))} · Rechnung ${fmtNum(v.wake.modelPoints)}</dd></div>
         <div><dt>Position</dt><dd class="num">Rhein-km ${fmtNum(v.riverKm, 1)}</dd></div>
@@ -887,10 +892,10 @@ async function loadRateTable() {
   const j = await (await fetch('/api/bewertungen', { cache: 'no-store' })).json();
   $('rateCount').textContent = `(${j.entries.length})`;
   if (!j.entries.length) { $('rateTable').innerHTML = '<p>Noch keine Bewertungen.</p>'; return; }
-  $('rateTable').innerHTML = `<table class="entries"><thead><tr><th>Bewertet</th><th>Schiff</th><th class="n">Punkte</th><th>Typ</th><th class="n">Rechnung</th><th class="n">Welle 30 m</th><th class="n">Ladung</th><th></th></tr></thead><tbody>
+  $('rateTable').innerHTML = `<table class="entries"><thead><tr><th>Bewertet</th><th>Schiff</th><th class="n">Punkte</th><th>Typ</th><th class="n">Rechnung</th><th class="n">Welle 30 m</th><th class="n">Beladung</th><th></th></tr></thead><tbody>
     ${j.entries.map((e) => `<tr><td class="num">${new Date(e.ratedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
       <td>${esc(e.name)}</td><td class="n"><b style="color:${lvlColor(ptsLevel(e.points))}">${e.points}</b></td><td>${esc(e.group)}${e.load && e.load !== '–' ? ' · ' + esc(e.load) : ''}</td>
-      <td class="n">${e.modelPoints != null ? fmtNum(e.modelPoints) : '–'}</td><td class="n">${e.height30_m != null ? fmtNum(e.height30_m, 2) + ' m' : '–'}</td><td class="n">${e.cargoTonnes != null ? e.cargoTonnes.toLocaleString('de-DE') + ' t' : '–'}</td>
+      <td class="n">${e.modelPoints != null ? fmtNum(e.modelPoints) : '–'}</td><td class="n">${e.height30_m != null ? fmtNum(e.height30_m, 2) + ' m' : '–'}</td><td class="n">${esc(loadPct({ loadRatio: e.loadRatio ?? null, loadClass: e.load }))}</td>
       <td>${!e.device || !j.shared || e.device === j.shared.device ? `<button type="button" data-del="${e.id}" title="Bewertung löschen">✕</button>` : '<span title="Bewertung eines Freundes" style="color:var(--muted)">👥</span>'}</td></tr>`).join('')}
   </tbody></table>`;
   $('rateTable').querySelectorAll('button[data-del]').forEach((b) => b.onclick = async () => {
