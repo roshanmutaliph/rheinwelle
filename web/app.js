@@ -50,6 +50,7 @@ if (settings?.spot && Number.isFinite(settings.spot.lat) && Number.isFinite(sett
 const core = createCore(config, { riverData, profilesData, storage, offlineGauge: demo, createProvider });
 core.gauge.start();
 core.wind.start();
+core.shared?.start();
 core.provider.start();
 
 // Handy war gesperrt / Tab im Hintergrund → beim Zurückkommen alles auffrischen
@@ -58,6 +59,7 @@ document.addEventListener('visibilitychange', () => {
     core.provider.resume?.();
     core.gauge.refresh?.();
     core.wind.refresh?.();
+    core.shared?.sync();
   } else {
     core.persist(Date.now(), true);
     core.provider.pause?.(); // Live-Platz bei Open Waters freigeben, solange das Handy gesperrt ist

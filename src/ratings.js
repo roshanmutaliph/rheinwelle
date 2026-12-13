@@ -20,19 +20,27 @@ export class Ratings {
   }
 
   index() {
-    this.byShip = new Map();
+    this.byShip = new Map(); // mmsi → [{ points, draught, load }]
     this.byCat = new Map();
     for (const e of this.entries) {
-      push(this.byShip, e.mmsi, e.points);
+      push(this.byShip, e.mmsi, { points: e.points, draught: e.draught ?? null, load: e.load ?? null });
       push(this.byCat, catKey(e), e.points);
     }
+    this.onIndex?.(this.entries);
+  }
+
+  /** Alle Bewertungen ersetzen (Abgleich mit der gemeinsamen Tabelle). */
+  setAll(entries) {
+    this.entries = entries.filter((e) => e && typeof e.id === 'string' && e.mmsi && Number.isInteger(e.points) && e.points >= 0 && e.points <= 10);
+    this.index();
+    this.save();
   }
 
   save() {
     this.storage?.write(this.key, { version: 1, entries: this.entries });
   }
 
-  add(forecast, points, { ratedAt = new Date().toISOString() } = {}) {
+  add(forecast, points, { ratedAt = new Date().toISOString(), extra = {} } = {}) {
     const p = Number(points);
     if (!Number.isInteger(p) || p < 0 || p > 10) throw new Error('Bitte 0 bis 10 Punkte vergeben.');
     if (!forecast?.mmsi) throw new Error('Zu diesem Schiff gibt es keine Daten.');
@@ -54,17 +62,20 @@ export class Ratings {
       cargoTonnes: forecast.cargoTonnes ?? null,
       length: forecast.length ?? null,
       gaugeCm: forecast.gaugeCm ?? null,
+      ...extra,
+      updatedAt: ratedAt,
     };
     this.entries.push(entry);
     this.index();
     this.save();
+    this.onChange?.('upsert', entry);
     return entry;
   }
 
   /** Bewertung derselben Vorbeifahrt (gleiches Schiff, ±3 h) – für „ändern“. */
-  findFor(mmsi, passedAt) {
+  findFor(mmsi, passedAt, device = null) {
     const t = Date.parse(passedAt);
-    return this.entries.find((e) => e.mmsi === mmsi && e.passedAt && Math.abs(Date.parse(e.passedAt) - t) < 3 * 3600000) ?? null;
+    return this.entries.find((e) => e.mmsi === mmsi && e.passedAt && Math.abs(Date.parse(e.passedAt) - t) < 3 * 3600000 && (!device || !e.device || e.device === device)) ?? null;
   }
 
   update(id, points) {
@@ -74,8 +85,10 @@ export class Ratings {
     if (!e) return null;
     e.points = p;
     e.ratedAt = new Date().toISOString();
+    e.updatedAt = e.ratedAt;
     this.index();
     this.save();
+    this.onChange?.('upsert', e);
     return e;
   }
 
@@ -85,6 +98,7 @@ export class Ratings {
     if (this.entries.length === before) return false;
     this.index();
     this.save();
+    this.onChange?.('delete', { id });
     return true;
   }
 
@@ -100,30 +114,50 @@ export class Ratings {
       have.add(e.id);
       n++;
     }
-    if (n) { this.index(); this.save(); }
+    if (n) {
+      this.index(); this.save();
+      for (const e of this.entries.slice(-n)) this.onChange?.('upsert', e);
+    }
     return n;
   }
 
   ship(mmsi) {
-    return stats(this.byShip.get(mmsi));
+    return stats((this.byShip.get(mmsi) ?? []).map((x) => x.points));
+  }
+
+  /**
+   * Bewertungen dieses Schiffs, gewichtet nach Ähnlichkeit der Beladung:
+   * eine Bewertung bei gleichem Tiefgang zählt voll, bei ganz anderem nur noch wenig.
+   */
+  shipWeighted(mmsi, draught, loadClass) {
+    const xs = this.byShip.get(mmsi) ?? [];
+    let sum = 0, n = 0, raw = 0;
+    for (const x of xs) {
+      let w = 1;
+      if (draught != null && x.draught != null) w = Math.max(0.15, Math.exp(-(((draught - x.draught) / 0.6) ** 2)));
+      else if (loadClass && x.load && loadClass !== '–' && x.load !== '–' && loadClass !== 'unbekannt' && x.load !== 'unbekannt') w = loadClass === x.load ? 1 : 0.35;
+      sum += w * x.points; n += w; raw += x.points;
+    }
+    return { sum, n, count: xs.length, avg: xs.length ? raw / xs.length : null };
   }
 
   /**
    * Erwartete Punkte für ein kommendes Schiff.
    * @param modelPoints Punkte aus der Rechnung (0–10)
    */
-  expected({ mmsi, category, loadClass }, modelPoints) {
+  expected({ mmsi, category, loadClass, draught }, modelPoints) {
     const cat = stats(this.byCat.get(catKey({ group: category, load: loadClass })));
-    const ship = stats(this.byShip.get(mmsi));
+    const ship = this.shipWeighted(mmsi, draught ?? null, loadClass);
     const catEstimate = cat.n ? (cat.sum + K_CATEGORY * modelPoints) / (cat.n + K_CATEGORY) : modelPoints;
     const value = ship.n ? (ship.sum + K_SHIP * catEstimate) / (ship.n + K_SHIP) : catEstimate;
-    const basis = ship.n ? 'dieses Schiff' : cat.n ? 'ähnliche Schiffe' : 'Rechnung';
+    const basis = ship.count ? 'dieses Schiff' : cat.n ? 'ähnliche Schiffe' : 'Rechnung';
     return {
       points: Math.round(Math.max(0, Math.min(10, value))),
       exact: Number(value.toFixed(1)),
       basis,
-      shipAvg: ship.n ? Number((ship.sum / ship.n).toFixed(1)) : null,
-      shipN: ship.n,
+      shipAvg: ship.count ? Number(ship.avg.toFixed(1)) : null,
+      shipN: ship.count,
+      shipWeight: Number(ship.n.toFixed(2)),
       categoryAvg: cat.n ? Number((cat.sum / cat.n).toFixed(1)) : null,
       categoryN: cat.n,
     };
@@ -134,7 +168,7 @@ export class Ratings {
     const avg = this.entries.length ? this.entries.reduce((s, e) => s + e.points, 0) / this.entries.length : null;
     // Top-Schiffe (mind. 2 Bewertungen)
     const top = [...this.byShip.entries()]
-      .map(([mmsi, xs]) => ({ mmsi, name: this.entries.findLast((e) => e.mmsi === mmsi)?.name ?? mmsi, n: xs.length, avg: xs.reduce((a, b) => a + b, 0) / xs.length }))
+      .map(([mmsi, xs]) => ({ mmsi, name: this.entries.findLast((e) => e.mmsi === mmsi)?.name ?? mmsi, n: xs.length, avg: xs.reduce((a, b) => a + b.points, 0) / xs.length }))
       .filter((x) => x.n >= 2)
       .sort((a, b) => b.avg - a.avg || b.n - a.n)
       .slice(0, 5)

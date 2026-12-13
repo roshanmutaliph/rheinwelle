@@ -13,6 +13,8 @@ import { Ratings } from './ratings.js';
 import { Passages } from './passages.js';
 import { PointScale, rideScore } from './scale.js';
 import { sunTimes } from './sun.js';
+import { Calibration, windAgainstFlow } from './calibration.js';
+import { SharedRatings } from './shared.js';
 import { mapOpenWatersFeature } from './openwaters-map.js';
 import { WindService, windVsRiver, compassName, beaufort } from './wind.js';
 
@@ -37,6 +39,12 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
   const windAt = config.wind ?? { lat: 50.975, lon: 6.98 };
   const wind = new WindService({ lat: windAt.lat, lon: windAt.lon, intervalMin: windAt.refreshMinutes ?? 15, offline: offlineGauge });
   const ratings = new Ratings({ storage });
+  // Die Rechnung lernt aus allen Bewertungen (wird bei jeder Änderung neu angepasst)
+  const calib = new Calibration().fit(ratings.entries);
+  ratings.onIndex = (entries) => calib.fit(entries);
+  const shared = config.sharedRatingsUrl && config.provider !== 'demo' && !offlineGauge
+    ? new SharedRatings({ url: config.sharedRatingsUrl, ratings, storage })
+    : null;
   const scale = new PointScale({ storage });
   const passages = new Passages({ storage, river, revier: profiles.revier, config, estimate: estimateFromTrack });
 
@@ -76,6 +84,19 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const x = Math.cos(a[0] * Math.PI / 180) * Math.sin(b[0] * Math.PI / 180) - Math.sin(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) * Math.cos((b[1] - a[1]) * Math.PI / 180);
     revierFlowBearing = Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360);
   }
+  /** Umstände für die gelernte Korrektur */
+  function situation({ stwKnots, draught, gaugeCm, windKmh, windDirDeg }) {
+    return { stwKnots, draught, gaugeCm, windAgainstKmh: windAgainstFlow(windKmh, windDirDeg, revierFlowBearing) };
+  }
+  /** Punkte der Rechnung, korrigiert um das, was eure Bewertungen gelehrt haben. */
+  function learnedPoints(rawPoints, sit) {
+    return calib.apply(rawPoints, situation(sit));
+  }
+  function forecastSituation(r, t) {
+    const w = wind.at(t) ?? {};
+    return { stwKnots: r.speedThroughWaterKnots, draught: r.draught, gaugeCm: gauge.state.gaugeCm, windKmh: w.windKmh, windDirDeg: w.windDirDeg };
+  }
+
   const provider = createProvider(config.provider, { store, config, river, spotProjection });
 
   // Letzte Vorhersage je Schiff – damit du nach der Welle eintragen kannst,
@@ -150,7 +171,8 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       if (r.excluded || !r.revier || !r.wake) continue;
       const entry = Date.parse(r.revier.entryAt), exit = Date.parse(r.revier.exitAt);
       if (exit < now || entry > sunset) continue;
-      r.wake.modelPoints = scale.points(r.wake.rawScore, now, r.mmsi);
+      r.wake.modelPointsRaw = scale.points(r.wake.rawScore, now, r.mmsi);
+      r.wake.modelPoints = learnedPoints(r.wake.modelPointsRaw, forecastSituation(r, Date.parse(r.revier?.entryAt ?? now) || now));
       r.points = ratings.expected(r, r.wake.modelPoints);
       // Unsicherheit der Ankunftszeit wächst mit der Strecke
       r.etaPlusMinusMin = Math.max(2, Math.round(((entry - now) / 60000) * (config.model.etaUncertaintyFraction ?? 0.08) * 1.5));
@@ -188,7 +210,8 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     for (const r of upcoming) {
       if (!r.wake) continue;
       if (r.revier?.inside) scale.add(r.mmsi, r.wake.rawScore, now);
-      r.wake.modelPoints = scale.points(r.wake.rawScore, now, r.mmsi);
+      r.wake.modelPointsRaw = scale.points(r.wake.rawScore, now, r.mmsi);
+      r.wake.modelPoints = learnedPoints(r.wake.modelPointsRaw, forecastSituation(r, Date.parse(r.revier?.entryAt ?? now) || now));
       r.points = ratings.expected(r, r.wake.modelPoints);
     }
     for (const r of upcoming) lastForecast.set(r.mmsi, { ...r, gaugeCm: g.gaugeCm });
@@ -222,6 +245,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       },
       provider: { id: config.provider, ...provider.status, messages: store.messageCount, lastMessageAt: store.lastMessageAt ? new Date(store.lastMessageAt).toISOString() : null },
       gauge: { ...g, ...envSum },
+      learning: { ...calib.toJSON(), shared: !!shared, sharedState: shared?.status.state ?? null, ratingsTotal: ratings.entries.length },
       wind: { ...wind.state, compass: compassName(wind.state.dirDeg), beaufort: beaufort(wind.state.speed_kmh), vsRiver: windVsRiver(wind.state.dirDeg, revierFlowBearing), flowBearing: revierFlowBearing },
       model: { name: 'BAW GBB 2010 (Primär- + Sekundärwellen)', calibration: config.model.calibration },
       revier: profiles.revier ? { ...profiles.revier, wake: config.wake, line: revierLine } : null,
@@ -241,12 +265,17 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
 
   /** Durchfahrt + eure Bewertung + Punkte der App (sofern eine Rechnung oder Bewertungen vorliegen). */
   function enrichPassage(p) {
-    const r = ratings.findFor(p.mmsi, p.passedAt);
+    const r = ratings.findFor(p.mmsi, p.passedAt, shared?.device);
     // Punkte der Rechnung immer mit der aktuellen Rangliste neu bestimmen
-    const modelPoints = p.rawScore != null ? scale.points(p.rawScore, Date.parse(p.passedAt), p.mmsi) : p.modelPoints;
+    const modelPointsRaw = p.rawScore != null ? scale.points(p.rawScore, Date.parse(p.passedAt), p.mmsi) : p.modelPoints;
+    const modelPoints = modelPointsRaw == null ? null : learnedPoints(modelPointsRaw, p);
     const known = modelPoints != null || ratings.ship(p.mmsi).n > 0;
     const expected = known ? ratings.expected(p, modelPoints ?? 5) : null;
-    return { ...p, modelPoints, rating: r ? { id: r.id, points: r.points } : null, expected };
+    // mehrere Bewertungen derselben Durchfahrt (verschiedene Geräte) → Durchschnitt
+    const t = Date.parse(p.passedAt);
+    const same = ratings.entries.filter((e) => e.mmsi === p.mmsi && e.passedAt && Math.abs(Date.parse(e.passedAt) - t) < 3 * 3600000);
+    const avg = same.length ? Math.round(same.reduce((s, e) => s + e.points, 0) / same.length) : null;
+    return { ...p, modelPoints, modelPointsRaw, rating: r ? { id: r.id, points: r.points } : null, ratedAvg: avg, ratedN: same.length, expected };
   }
 
   /** Vorbeifahrten der letzten Stunden, mit eurer Bewertung (falls schon bewertet). */
@@ -272,13 +301,26 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const f = lastForecast.get(mmsi);
     if (!p && !f) throw new Error('Zu diesem Schiff liegen keine Daten mehr vor.');
     const when = p?.passedAt ?? f?.revier?.exitAt ?? f?.waveAt;
-    const existing = ratings.findFor(mmsi, when);
+    const existing = ratings.findFor(mmsi, when, shared?.device);
     if (existing) return ratings.update(existing.id, points);
+    const ep = p ? enrichPassage(p) : null;
     const base = p
       ? { mmsi, name: p.name, category: p.category, loadClass: p.loadClass, direction: p.direction, passedAt: p.passedAt, length: p.length, draught: p.draught, cargoTonnes: p.cargoTonnes, speedThroughWaterKnots: p.stwKnots ?? null,
-          wake: p.modelPoints != null ? { modelPoints: p.modelPoints, heights: [{ h: p.height30_m }], heckSpeed_kmh: p.waveSpeed_kmh } : null }
+          wake: ep.modelPoints != null ? { modelPoints: ep.modelPoints, heights: [{ h: p.height30_m }], heckSpeed_kmh: p.waveSpeed_kmh } : null }
       : { ...f, passedAt: when };
-    return ratings.add({ ...base, gaugeCm: f?.gaugeCm ?? gauge.state.gaugeCm }, points);
+    const w = p ? { windKmh: p.windKmh, windDirDeg: p.windDirDeg } : wind.at(Date.parse(when)) ?? {};
+    const gaugeCm = p?.gaugeCm ?? f?.gaugeCm ?? gauge.state.gaugeCm;
+    const stw = p ? p.stwKnots : f?.speedThroughWaterKnots;
+    const extra = {
+      modelPointsRaw: p ? ep.modelPointsRaw : f?.wake?.modelPointsRaw ?? null,
+      rawScore: p ? p.rawScore ?? null : f?.wake?.rawScore ?? null,
+      sogKnots: p ? p.sogKnots ?? null : f?.sogKnots ?? null,
+      windKmh: w.windKmh ?? null,
+      windDirDeg: w.windDirDeg ?? null,
+      windAgainstKmh: windAgainstFlow(w.windKmh, w.windDirDeg, revierFlowBearing),
+    };
+    if (extra.windAgainstKmh != null) extra.windAgainstKmh = Number(extra.windAgainstKmh.toFixed(1));
+    return ratings.add({ ...base, gaugeCm, speedThroughWaterKnots: stw ?? null }, points, { extra });
   }
 
   /**
@@ -312,7 +354,8 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       }
       return { status: 202, json: { status: passages.status } };
     }
-    if (path === '/api/bewertungen' && method === 'GET') return { status: 200, json: { summary: ratings.summary(), entries: ratings.recent(1000) } };
+    if (path === '/api/bewertungen' && method === 'GET') return { status: 200, json: { summary: ratings.summary(), entries: ratings.recent(1000), shared: shared ? { ...shared.status, pending: shared.pending.length, device: shared.device } : null, learning: calib.toJSON() } };
+    if (path === '/api/abgleich' && method === 'POST') return (shared ? shared.sync() : Promise.resolve()).then(() => ({ status: 200, json: { ok: true, shared: shared?.status ?? null } }));
     if (path === '/api/bewertung' && method === 'POST') {
       try { const entry = rate(body); persist(Date.now(), true); return { status: 201, json: { ok: true, entry } }; }
       catch (e) { return { status: 400, json: { ok: false, error: e.message } }; }
@@ -336,5 +379,5 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  return { provider, gauge, wind, todayList, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
+  return { provider, gauge, wind, shared, calib, todayList, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
 }
