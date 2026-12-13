@@ -258,7 +258,8 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     try {
       const from = new Date(now - 30 * 3600000).toISOString();
       const r = await fetch(`https://ais.openwaters.io/v1/vessels/${mmsi}/track?from=${from}&interval=300`);
-      const tr = r.ok ? await r.json() : null;
+      if (!r.ok) return null; // z. B. Abruf-Grenze erreicht → beim nächsten Mal erneut versuchen
+      const tr = await r.json();
       const op = tr ? operatingHours(tr.properties?.times ?? [], tr.properties?.sog ?? [], { now, windowH: 30 }) : null;
       tm.opCache.set(mmsi, { at: now, op });
       return op;
@@ -303,9 +304,9 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
           let n = 0;
           for (const c of tomorrowCandidates(now)) {
             if (c.ends?.state === 'vorher' || !c.dest || speeds.get(c.v.mmsi)?.hoursPerDay != null || tm.opCache.has(c.v.mmsi)) continue;
-            if (++n > 30) break;
+            if (++n > 20) break;
             await fetchOperating(c.v.mmsi, now);
-            await new Promise((r) => setTimeout(r, 400));
+            await new Promise((r) => setTimeout(r, 900)); // Open Waters erlaubt 120 Abrufe pro Minute – Luft für die übrige App lassen
           }
         }
         if (config.sharedRatingsUrl && (force || now - tm.statsAt > 6 * 3600000)) {
@@ -349,6 +350,9 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     for (const c of tomorrowCandidates(now)) {
       if (!c.dest) { noDest++; continue; }
       if (c.ends?.state === 'vorher') continue;
+      // nur Ziele hinter dem Revier (flussauf); unbekannte oder veraltete Ziele (hinter dem Schiff) zählen nicht
+      const passesRevier = c.dest.km != null ? c.dest.km < (profiles.revier?.vonKm ?? 693) : (c.dest.place === 'Köln' && c.cls.group === 'Fahrgastschiff');
+      if (!passesRevier) { noDest++; continue; }
       const distKm = c.pos.km - (profiles.revier?.bisKm ?? 695.8);
       const known = speeds.get(c.v.mmsi);
       const op = known?.hoursPerDay != null ? { hoursPerDay: known.hoursPerDay, mode: known.hoursPerDay >= 19.5 ? 24 : known.hoursPerDay > 14.5 ? 18 : 14, from: 'datenbank' }

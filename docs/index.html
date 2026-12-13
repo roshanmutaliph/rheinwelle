@@ -261,7 +261,7 @@
       </svg>
       <div>
         <h1 id="spotName">Rheinwelle Köln Nord</h1>
-        <p id="spotMeta">Schiffswellen-Vorhersage</p>
+        <p id="spotMeta" hidden></p>
       </div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
@@ -409,7 +409,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.13.0"></script>
+<script src="app.js?v=3.13.1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -438,7 +438,7 @@ const dirLabel = (d) => d === 'upstream' ? { i: '↑', t: 'Bergfahrt (flussaufw�
 function renderHeader() {
   const rv = data.revier;
   $('spotName').textContent = 'Rheinwelle Köln Nord';
-  $('spotMeta').textContent = `${rv.name} · Rhein-km ${fmtNum(rv.bisKm, 1)}–${fmtNum(rv.vonKm, 1)}`;
+  // Untertitel mit Revier und Rhein-km entfernt (Wunsch)
   $('spotKm').textContent = `${fmtNum(rv.bisKm, 1)}–${fmtNum(rv.vonKm, 1)}`;
   const p = data.provider;
   const isDemo = p.id === 'demo';
@@ -958,7 +958,7 @@ function renderTomorrow() {
     </div>`).join('')
     : `<div class="empty" style="padding:16px">${d.error ? 'Schiffsdaten gerade nicht abrufbar: ' + esc(d.error) : d.fetchedAt ? 'Gerade kein Bergfahrer unterwegs, der morgen bei Tageslicht ins Revier kommt.' : 'Suche Schiffe zwischen Krefeld und Rotterdam …'}</div>`;
   $('tmHint').innerHTML = d.demo ? 'Demo-Modus: keine echten Schiffe.' :
-    `Gezeigt werden Bergfahrer zwischen Rhein-km ${d.coverage.fromKm} (Krefeld) und ${d.coverage.toKm} (Rotterdam), deren AIS-Ziel hinter dem Revier liegt.${d.noDestination ? ` ${d.noDestination} weitere Bergfahrer melden kein Ziel und fehlen hier.` : ''} Die Zeitspanne hängt davon ab, wie viele Stunden am Tag das Schiff fährt: Das liest die App aus seiner Fahrtspur der letzten 30 Stunden oder aus der Datenbank. Schiffe, die heute noch in Rotterdam, Antwerpen oder Duisburg liegen, sind hier noch nicht dabei.`;
+    `Gezeigt werden Bergfahrer zwischen Rhein-km ${d.coverage.fromKm} (Krefeld) und ${d.coverage.toKm} (Rotterdam), deren AIS-Ziel hinter dem Revier liegt.${d.noDestination ? ` ${d.noDestination} weitere Bergfahrer melden kein oder ein unklares Ziel und fehlen hier.` : ''} Die Zeitspanne hängt davon ab, wie viele Stunden am Tag das Schiff fährt: Das liest die App aus seiner Fahrtspur der letzten 30 Stunden oder aus der Datenbank. Schiffe, die heute noch in Rotterdam, Antwerpen oder Duisburg liegen, sind hier noch nicht dabei.`;
 }
 async function loadTomorrow(force = false) {
   try { tmData = await (await fetch('/api/morgen' + (force ? '?neu=1' : ''), { cache: 'no-store' })).json(); } catch { /* später erneut */ }
