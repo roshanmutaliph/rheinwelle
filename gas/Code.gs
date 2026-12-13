@@ -75,7 +75,9 @@ async function sammeln() {
   if (!lock.tryLock(1000)) { console.log('Läuft schon.'); return 'Läuft schon.'; }
   try {
     var sp = speicher_();
+    sp.write('bewertungen', { version: 1, entries: bwLesen_() }); // eure Bewertungen fließen in die Punkte ein
     var ergebnis = await Rheinwelle.collect({ storage: sp });
+    sp.write('bewertungen', undefined);
     var sh = blatt_();
     if (ergebnis.rows.length) {
       sh.getRange(sh.getLastRow() + 1, 1, ergebnis.rows.length, ergebnis.rows[0].length).setValues(ergebnis.rows);
@@ -121,4 +123,153 @@ async function neuAufbauen() {
   zustandsDatei_().setContent('{}');
   blatt_();
   return await sammeln();
+}
+
+// =====================================================================================
+// Gemeinsame Bewertungen: die Webseite schreibt jede Bewertung hierher (Web-App, POST)
+// und holt sich alle Bewertungen ab (GET ?action=bewertungen).
+// Bereitstellen: „Bereitstellen → Neue Bereitstellung → Web-App“,
+// ausführen als: ich, Zugriff: Jeder.
+// =====================================================================================
+
+var BW_BLATT = 'Bewertungen';
+var BW_SPALTEN = [
+  ['id', 'ID'], ['ratedAt', 'Bewertet am (UTC)'], ['passedAt', 'Durchfahrt (UTC)'], ['name', 'Schiff'], ['mmsi', 'MMSI'],
+  ['points', 'Punkte'], ['group', 'Typ'], ['load', 'Beladung'], ['direction', 'Richtung'],
+  ['modelPoints', 'Rechnung (Punkte)'], ['modelPointsRaw', 'Rechnung roh'], ['rawScore', 'Rohwert'],
+  ['height30_m', 'Welle 30 m'], ['waveSpeed_kmh', 'Wellentempo km/h'], ['stwKnots', 'Fahrt durchs Wasser kn'], ['sogKnots', 'Fahrt über Grund kn'],
+  ['draught', 'Tiefgang m'], ['cargoTonnes', 'Ladung t'], ['length', 'Länge m'], ['gaugeCm', 'Pegel cm'],
+  ['windKmh', 'Wind km/h'], ['windDirDeg', 'Wind aus °'], ['windAgainstKmh', 'Wind gegen Strömung km/h'],
+  ['device', 'Gerät'], ['updatedAt', 'geändert am (UTC)'],
+];
+var BW_TEXT = ['id', 'ratedAt', 'passedAt', 'name', 'mmsi', 'group', 'load', 'direction', 'device', 'updatedAt'];
+var BW_MAX = 50000;
+
+function bwBlatt_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(BW_BLATT);
+  if (!sh) {
+    sh = ss.insertSheet(BW_BLATT);
+    sh.appendRow(BW_SPALTEN.map(function (c) { return c[1]; }));
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, BW_SPALTEN.length).setFontWeight('bold');
+    BW_SPALTEN.forEach(function (c, i) {
+      if (BW_TEXT.indexOf(c[0]) >= 0) sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat('@');
+    });
+  }
+  return sh;
+}
+
+function bwLesen_() {
+  var sh = bwBlatt_();
+  var n = sh.getLastRow() - 1;
+  if (n <= 0) return [];
+  var vals = sh.getRange(2, 1, n, BW_SPALTEN.length).getValues();
+  return vals.map(function (row) {
+    var e = {};
+    BW_SPALTEN.forEach(function (c, i) {
+      var v = row[i];
+      if (v === '' || v === null) return;
+      e[c[0]] = BW_TEXT.indexOf(c[0]) >= 0 ? String(v) : Number(v);
+    });
+    return e;
+  }).filter(function (e) { return e.id && e.mmsi && e.points >= 0; });
+}
+
+function bwZeile_(e) {
+  return BW_SPALTEN.map(function (c) {
+    var v = e[c[0]];
+    if (v === undefined || v === null || (typeof v === 'number' && !isFinite(v))) return '';
+    if (BW_TEXT.indexOf(c[0]) >= 0) return String(v).slice(0, 80);
+    return typeof v === 'number' ? v : (isFinite(Number(v)) ? Number(v) : '');
+  });
+}
+
+function bwGueltig_(e) {
+  return e && typeof e.id === 'string' && e.id.length <= 64 && /^\d{6,10}$/.test(String(e.mmsi)) &&
+    typeof e.points === 'number' && e.points % 1 === 0 && e.points >= 0 && e.points <= 10;
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet(e) {
+  var action = e && e.parameter && e.parameter.action;
+  if (action === 'bewertungen') {
+    var entries = bwLesen_();
+    var geraete = {};
+    entries.forEach(function (x) { if (x.device) geraete[x.device] = 1; });
+    return json_({ ok: true, entries: entries, devices: Object.keys(geraete).length });
+  }
+  return json_({ ok: true, app: 'Rheinwelle Köln Nord', info: 'GET ?action=bewertungen' });
+}
+
+function doPost(e) {
+  var body;
+  try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Ungültige Anfrage' }); }
+  var ops = (body && body.ops) || [];
+  if (!Array.isArray(ops) || ops.length > 50) return json_({ ok: false, error: 'Zu viele Änderungen auf einmal' });
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return json_({ ok: false, error: 'Gerade beschäftigt, bitte gleich nochmal' });
+  try {
+    var sh = bwBlatt_();
+    var n = sh.getLastRow() - 1;
+    var ids = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(function (r) { return String(r[0]); }) : [];
+    var geraete = n > 0 ? sh.getRange(2, BW_SPALTEN.length - 1, n, 1).getValues().map(function (r) { return String(r[0]); }) : [];
+    var applied = 0, rejected = 0, betroffen = [], zuLoeschen = [];
+    ops.forEach(function (o) {
+      if (o.op === 'upsert' && bwGueltig_(o.entry)) {
+        var en = o.entry;
+        var i = ids.indexOf(en.id);
+        if (i >= 0) {
+          if (geraete[i] && en.device && geraete[i] !== en.device) { rejected++; return; } // nur eigene Bewertungen ändern
+          sh.getRange(i + 2, 1, 1, BW_SPALTEN.length).setValues([bwZeile_(en)]);
+        } else {
+          if (ids.length >= BW_MAX) { rejected++; return; }
+          sh.appendRow(bwZeile_(en));
+          ids.push(en.id); geraete.push(en.device || '');
+        }
+        betroffen.push({ mmsi: String(en.mmsi), passedAt: en.passedAt });
+        applied++;
+      } else if (o.op === 'delete' && typeof o.id === 'string') {
+        var j = ids.indexOf(o.id);
+        if (j < 0) { applied++; return; }
+        if (geraete[j] && body.device && geraete[j] !== body.device) { rejected++; return; }
+        zuLoeschen.push(j);
+        applied++;
+      } else rejected++;
+    });
+    zuLoeschen.sort(function (a, b) { return b - a; }).forEach(function (j) { sh.deleteRow(j + 2); });
+    if (betroffen.length) durchfahrtenPunkte_(betroffen);
+    return json_({ ok: true, applied: applied, rejected: rejected });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Eure Bewertungen in die Durchfahrten-Tabelle eintragen (Durchschnitt je Durchfahrt). */
+function durchfahrtenPunkte_(betroffen) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BLATT);
+  if (!sh || sh.getLastRow() < 2) return;
+  var kopf = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  var cM = kopf.indexOf('MMSI'), cT = kopf.indexOf('Zeitpunkt (UTC)'), cP = kopf.indexOf('Punkte 0–10'), cV = kopf.indexOf('Punkte von');
+  if (cM < 0 || cT < 0 || cP < 0 || cV < 0) return;
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, kopf.length).getValues();
+  var alle = bwLesen_();
+  betroffen.forEach(function (b) {
+    var t = Date.parse(b.passedAt);
+    if (!isFinite(t)) return;
+    var gleiche = alle.filter(function (x) { return x.mmsi === b.mmsi && Math.abs(Date.parse(x.passedAt) - t) < 3 * 3600000; });
+    for (var r = 0; r < vals.length; r++) {
+      var tr = vals[r][cT] instanceof Date ? vals[r][cT].getTime() : Date.parse(vals[r][cT]);
+      if (String(vals[r][cM]) === b.mmsi && Math.abs(tr - t) < 3 * 3600000) {
+        if (!gleiche.length) break;
+        var avg = Math.round(gleiche.reduce(function (s, x) { return s + x.points; }, 0) / gleiche.length);
+        sh.getRange(r + 2, cP + 1).setValue(avg);
+        sh.getRange(r + 2, cV + 1).setValue('eure Bewertung (' + gleiche.length + ')');
+        break;
+      }
+    }
+  });
 }

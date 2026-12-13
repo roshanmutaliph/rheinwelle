@@ -28,7 +28,7 @@ const r1 = (x, d = 1) => (x == null || !Number.isFinite(Number(x)) ? '' : Number
 export function sheetRow(p) {
   const t = new Date(p.passedAt);
   let points = '', by = '';
-  if (p.rating) { points = p.rating.points; by = 'eure Bewertung'; }
+  if (p.ratedN) { points = p.ratedAvg; by = `eure Bewertung (${p.ratedN})`; }
   else if (p.expected) {
     points = p.expected.points;
     by = p.expected.basis === 'dieses Schiff' ? 'App (Schiff schon bewertet)' : p.expected.basis === 'ähnliche Schiffe' ? 'App (ähnliche Schiffe bewertet)' : 'App (Rechnung)';

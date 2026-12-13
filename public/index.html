@@ -172,6 +172,10 @@
   .tday .sub { color: var(--muted); font-size: .8rem; margin-top: 2px; }
   .tday .w { text-align: right; }
   .tday.top { border-color: var(--sand); }
+  .learn { background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 0 0 12px; font-size: .85rem; color: var(--muted); display: grid; gap: 6px; }
+  .learn b { color: var(--text); }
+  .learn .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .learn .bar i { display: block; height: 100%; background: var(--foam); }
   .sunline { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: .85rem; margin: -4px 0 12px; }
   .sunline b { color: var(--text); }
   .back { color: var(--foam); text-decoration: none; font-weight: 600; }
@@ -357,6 +361,7 @@
       <a href="#" class="back">← Zurück zur Übersicht</a>
       <h2 style="margin-top:14px">Schiffe der letzten 48 Stunden <span id="histMeta"></span></h2>
       <p class="hint" style="margin:-4px 0 12px">Mit jeder Bewertung hilfst du, die App besser zu machen: Schiffe, die ihr bewertet habt, werden beim nächsten Mal mit euren Punkten angekündigt. <b>0</b> = nichts, <b>10</b> = perfekt.</p>
+      <div id="learnBox" class="learn"></div>
       <div class="controls" style="margin:-2px 0 10px"><button type="button" id="histCsvBtn">⬇ Tabelle herunterladen (48 h, mit Punkten)</button></div>
       <div id="histStatus" class="hint" style="margin-bottom:10px"></div>
       <div id="histList" class="log"></div>
@@ -501,7 +506,23 @@ function ptsBadge(v, style = '') {
 }
 function ptsBasis(v) {
   const p = v.points;
-  return p.basis === 'dieses Schiff' ? `★ von euch ${p.shipN}× bewertet, Ø ${fmtNum(p.shipAvg)}` : p.basis === 'ähnliche Schiffe' ? `geschätzt aus ${p.categoryN} Bewertungen ähnlicher Schiffe` : 'geschätzt aus der Rechnung – noch nicht bewertet';
+  const learned = data?.learning?.active ? ` (Rechnung an ${data.learning.n} Bewertungen angepasst)` : '';
+  return p.basis === 'dieses Schiff' ? `★ von euch ${p.shipN}× bewertet, Ø ${fmtNum(p.shipAvg)}` : p.basis === 'ähnliche Schiffe' ? `geschätzt aus ${p.categoryN} Bewertungen ähnlicher Schiffe${learned}` : learned ? `geschätzt aus der Rechnung${learned}` : 'geschätzt aus der Rechnung – noch nicht bewertet';
+}
+
+// Lernstand und gemeinsamer Abgleich (Bewertungsseite)
+async function renderLearn() {
+  let j;
+  try { j = await (await fetch('/api/bewertungen', { cache: 'no-store' })).json(); } catch { return; }
+  const L = j.learning, S = j.shared;
+  const pct = Math.min(100, Math.round((L.n / L.minRatings) * 100));
+  const share = !S ? 'Bewertungen werden nur auf diesem Gerät gespeichert.'
+    : S.error ? `Gemeinsame Bewertungen: gerade nicht erreichbar (${esc(S.error)}) – ${S.pending ? S.pending + ' Bewertung(en) werden nachgeschickt.' : 'wird später erneut versucht.'}`
+    : `Gemeinsam: <b>${j.summary.entries}</b> Bewertungen${S.devices ? ` von <b>${S.devices}</b> ${S.devices === 1 ? 'Gerät' : 'Geräten'}` : ''}${S.lastPull ? ` · abgeglichen ${fmtTime(S.lastPull)} Uhr` : ''}${S.pending ? ` · ${S.pending} wird gesendet …` : ''}`;
+  const learn = L.active
+    ? `<b>Die Rechnung lernt mit:</b> ${L.n} Bewertungen passen die Punkte an Tempo, Beladung, Pegel und Wind an – auch für Schiffe, die noch niemand bewertet hat.`
+    : `<b>Die Rechnung lernt ab ${L.minRatings} Bewertungen mit</b> (jetzt ${L.n}). Danach passt sie die Punkte an Tempo, Beladung, Pegel und Wind an.`;
+  $('learnBox').innerHTML = `<div>${share}</div><div>${learn}</div>${L.active ? '' : `<div class="bar"><i style="width:${pct}%"></i></div>`}`;
 }
 
 function revierTime(v) {
@@ -723,14 +744,15 @@ function rateCard(p) {
   const k = pkey(p);
   const mine = p.rating?.points;
   const avg = p.shipN ? `<span title="Durchschnitt aller Bewertungen dieses Schiffs">★ Ø ${fmtNum(p.shipAvg)} (${p.shipN}×)</span>` : '';
+  const others = p.ratedN && (p.ratedN > 1 || !p.rating) ? ` · von euch: Ø ${p.ratedAvg} (${p.ratedN}×)` : '';
   if (p.rating && !editing.has(k)) {
     return `<div class="cand rated" data-mmsi="${p.mmsi}" data-passed="${p.passedAt}">
-      <div><b>${esc(p.name)}</b><div class="sub">${esc(passedLine(p))}</div></div>
+      <div><b>${esc(p.name)}</b><div class="sub">${esc(passedLine(p))}${others}</div></div>
       <div style="display:flex;align-items:center;gap:10px"><span class="myp" style="color:${lvlColor(ptsLevel(mine))}">${mine}/10</span><button type="button" data-edit="1">ändern</button></div>
     </div>`;
   }
   return `<div class="cand" data-mmsi="${p.mmsi}" data-passed="${p.passedAt}">
-    <div class="top"><div><b>${esc(p.name)}</b><div class="sub">${esc(passedLine(p))}</div></div><div class="sub num">${avg}</div></div>
+    <div class="top"><div><b>${esc(p.name)}</b><div class="sub">${esc(passedLine(p))}${others}</div></div><div class="sub num">${avg}</div></div>
     <div class="pts">${Array.from({ length: 11 }, (_, n) => `<button type="button" data-p="${n}" class="${mine === n ? 'cur' : ''}" style="color:${lvlColor(ptsLevel(n))}">${n}</button>`).join('')}</div>
     <div class="pts-legend"><span>0 = nichts</span><span>10 = perfekt</span></div>
   </div>`;
@@ -790,6 +812,7 @@ function renderHist() {
     : st.error ? `Nachladen nicht möglich: ${st.error}` : st.finishedAt ? `Liste vollständig geladen. Schiffe, die gerade nicht in der Nähe sind, kann die App nicht mehr finden.` : '';
 }
 async function loadHist() {
+  renderLearn();
   histData = await (await fetch('/api/passagen?hours=48', { cache: 'no-store' })).json();
   renderHist();
   clearTimeout(histTimer);
@@ -868,7 +891,7 @@ async function loadRateTable() {
     ${j.entries.map((e) => `<tr><td class="num">${new Date(e.ratedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
       <td>${esc(e.name)}</td><td class="n"><b style="color:${lvlColor(ptsLevel(e.points))}">${e.points}</b></td><td>${esc(e.group)}${e.load && e.load !== '–' ? ' · ' + esc(e.load) : ''}</td>
       <td class="n">${e.modelPoints != null ? fmtNum(e.modelPoints) : '–'}</td><td class="n">${e.height30_m != null ? fmtNum(e.height30_m, 2) + ' m' : '–'}</td><td class="n">${e.cargoTonnes != null ? e.cargoTonnes.toLocaleString('de-DE') + ' t' : '–'}</td>
-      <td><button type="button" data-del="${e.id}" title="Bewertung löschen">✕</button></td></tr>`).join('')}
+      <td>${!e.device || !j.shared || e.device === j.shared.device ? `<button type="button" data-del="${e.id}" title="Bewertung löschen">✕</button>` : '<span title="Bewertung eines Freundes" style="color:var(--muted)">👥</span>'}</td></tr>`).join('')}
   </tbody></table>`;
   $('rateTable').querySelectorAll('button[data-del]').forEach((b) => b.onclick = async () => {
     if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Löschen?'; return; }

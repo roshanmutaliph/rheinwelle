@@ -149,6 +149,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const app = createApp(config);
   app.gauge.start();
   app.wind.start();
+  app.shared?.start();
   app.provider.start();
   setInterval(() => app.board(), 20000); // hält die Vorhersagen fürs Logbuch aktuell, auch ohne offene Seite
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { app.persist(Date.now(), true); process.exit(0); });
