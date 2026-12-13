@@ -416,7 +416,7 @@ function renderWind() {
   }
   const lbl = (t, deg) => { const a = deg * Math.PI / 180; return `<text x="${(Math.sin(a) * (R - 17)).toFixed(1)}" y="${(-Math.cos(a) * (R - 17) + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="${t === 'N' ? 'var(--sand)' : 'var(--muted)'}">${t}</text>`; };
   const river = w.flowBearing == null ? '' : `<g transform="rotate(${w.flowBearing})"><line x1="0" y1="${R - 22}" x2="0" y2="${-(R - 26)}" stroke="#4f8fa0" stroke-width="3" stroke-dasharray="5 4" stroke-linecap="round"/><path d="M0 ${-(R - 22)} l-5 8 h10 z" fill="#4f8fa0"/></g>`;
-  const arrow = `<g transform="rotate(${(w.dirDeg + 180) % 360})"><line x1="0" y1="${R - 4}" x2="0" y2="${-(R - 18)}" stroke="var(--foam)" stroke-width="4" stroke-linecap="round"/><path d="M0 ${-(R - 6)} l-9 15 h18 z" fill="var(--foam)"/><circle cx="0" cy="${R - 4}" r="4" fill="var(--foam)"/></g>`;
+  const arrow = `<g transform="rotate(${(w.dirDeg + 180) % 360})"><line x1="0" y1="${R - 4}" x2="0" y2="${-(R - 34)}" stroke="var(--foam)" stroke-width="4" stroke-linecap="round"/><path d="M0 ${-(R - 23)} l-8 14 h16 z" fill="var(--foam)"/><circle cx="0" cy="${R - 4}" r="4" fill="var(--foam)"/></g>`;
   const svg = `<svg viewBox="-66 -66 132 132" role="img" aria-label="Wind aus ${esc(w.compass)}, ${Math.round(w.speed_kmh)} km/h">
     <circle r="${R}" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/>${ticks.join('')}
     ${lbl('N', 0)}${lbl('O', 90)}${lbl('S', 180)}${lbl('W', 270)}${river}${arrow}<circle r="3" fill="var(--text)"/></svg>`;
@@ -427,6 +427,7 @@ function renderWind() {
       <div class="big num">${Math.round(w.speed_kmh)} <small>km/h</small></div>
       <div class="sub">aus <b style="color:var(--text)">${esc(w.compass)}</b> (${Math.round(w.dirDeg)}°) · Böen <b class="num" style="color:var(--text)">${Math.round(w.gusts_kmh ?? w.speed_kmh)} km/h</b> · ${w.beaufort} Bft</div>
       ${rel}
+      <div class="sub" style="font-size:.72rem;margin-top:6px">Pfeil: wohin der Wind weht · <span style="color:#4f8fa0">- - -</span> Fließrichtung des Rheins</div>
     </div>${hours ? `<div class="hours" title="Wind der nächsten Stunden (km/h)">${hours}</div>` : ''}`;
 }
 
