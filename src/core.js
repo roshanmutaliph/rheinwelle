@@ -15,6 +15,7 @@ import { PointScale, rideScore } from './scale.js';
 import { sunTimes } from './sun.js';
 import { Calibration, windAgainstFlow } from './calibration.js';
 import { SharedRatings } from './shared.js';
+import { ShipSpeeds } from './shipspeeds.js';
 import { mapOpenWatersFeature } from './openwaters-map.js';
 import { WindService, windVsRiver, compassName, beaufort } from './wind.js';
 
@@ -47,6 +48,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     : null;
   const scale = new PointScale({ storage });
   const passages = new Passages({ storage, river, revier: profiles.revier, config, estimate: estimateFromTrack });
+  const speeds = new ShipSpeeds({ storage, passages, url: config.provider !== 'demo' && !offlineGauge ? config.sharedRatingsUrl : null });
 
   /** Welle eines Schiffs nachträglich schätzen – aus Abmessungen, Tiefgang und Fahrt über Grund laut Fahrtspur. */
   function estimateFromTrack(vessel, sogKn, km, t = Date.now()) {
@@ -160,6 +162,12 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
    * in dem die meisten gut bewerteten Schiffe ins Revier kommen.
    * „Gut“ = ab 7 Punkten; gibt es keins, ab 5 Punkten.
    */
+  /** Übliches Tempo des Schiffs im Revier anhängen (aus Datenbank und eigenen Fahrten). */
+  function withTypical(v) {
+    const t = speeds.get(v.mmsi);
+    return t ? { ...v, typicalStw: t } : v;
+  }
+
   function bestSlot(list, now, maxMin = 120) {
     const LEAD = 5 * 60000, TAIL = 10 * 60000, MAX = maxMin * 60000;
     for (const thr of [7, 5]) {
@@ -199,7 +207,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const env = { gaugeCm: g.gaugeCm, dischargeM3s: g.dischargeM3s };
     const list = [];
     for (const v of byMmsi.values()) {
-      const r = forecastVessel(v, spotProjection, env, ctx, m, now);
+      const r = forecastVessel(withTypical(v), spotProjection, env, ctx, m, now);
       if (r.excluded || !r.revier || !r.wake) continue;
       const entry = Date.parse(r.revier.entryAt), exit = Date.parse(r.revier.exitAt);
       if (exit < now || entry > sunset) continue;
@@ -232,7 +240,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     for (const v of store.list()) memory.observe(v, now);
     const g = gauge.state;
     const env = { gaugeCm: g.gaugeCm, dischargeM3s: g.dischargeM3s };
-    const results = store.list().map((v) => forecastVessel(v, spotProjection, env, ctx, config.model, now));
+    const results = store.list().map((v) => forecastVessel(withTypical(v), spotProjection, env, ctx, config.model, now));
     const upcoming = results
       .filter((r) => !r.excluded)
       .sort((a, b) => Date.parse(a.waveAt) - Date.parse(b.waveAt));
@@ -412,5 +420,5 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  return { provider, gauge, wind, shared, calib, todayList, bestSlot, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
+  return { provider, gauge, wind, shared, calib, speeds, todayList, bestSlot, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
 }

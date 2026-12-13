@@ -505,7 +505,20 @@ export function forecastVessel(vessel, spot, env, ctx, m, now = Date.now()) {
   // Umweltbedingungen (Querprofil am Spot)
   const profile = ctx.profiles.at(spot.km);
   const current = currentSpeed(env, profile, m);
-  const stw = Math.max(0.3, dir === 'upstream' ? sog + current : sog - current);
+  let stw = Math.max(0.3, dir === 'upstream' ? sog + current : sog - current);
+  // Weit vor dem Revier: übliches Tempo dieses Schiffs im Revier (aus früheren Fahrten) einmischen.
+  // Je öfter gesehen, desto mehr zählt es (1 Fahrt: ½, 3 Fahrten: ¾, höchstens 80 %).
+  let stwSource = 'jetzt';
+  const typ = vessel.typicalStw;
+  const farM = m.typicalStwFromM ?? 3000;
+  if (typ?.n && typ.stwKnots > 1 && dir === 'upstream' && remainingBow > farM) {
+    const wTyp = Math.min(0.8, typ.n / (typ.n + 1));
+    // Übergang: ab 3 km vor dem Spot voll, darunter langsam wieder das aktuelle Tempo
+    const fade = Math.min(1, (remainingBow - farM) / farM + 0.5);
+    const w = wTyp * Math.min(1, fade);
+    stw = (1 - w) * stw + w * typ.stwKnots * KN;
+    stwSource = { n: typ.n, weight: Number(w.toFixed(2)), typicalKnots: Number(typ.stwKnots.toFixed(1)) };
+  }
 
   // Lage quer zum Fluss: Schiffe halten auf dem Rhein meist ihre Seite.
   const center = shipCenterOffset(pos.offset, dir, dims);
@@ -591,6 +604,7 @@ export function forecastVessel(vessel, spot, env, ctx, m, now = Date.now()) {
     destination: vessel.destination ?? null,
     sogKnots: Number((sog / KN).toFixed(1)),
     speedThroughWaterKnots: Number((stw / KN).toFixed(1)),
+    stwSource,
     current_ms: r2(current),
     distanceAlongRiver_m: Math.round(remainingBow),
     riverKm: Number(pos.km.toFixed(2)),
