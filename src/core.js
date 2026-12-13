@@ -12,6 +12,7 @@ import { ShipMemory } from './shipmemory.js';
 import { Ratings } from './ratings.js';
 import { Passages } from './passages.js';
 import { PointScale, rideScore } from './scale.js';
+import { WindService, windVsRiver, compassName, beaufort } from './wind.js';
 
 export function createCore(config, { riverData, profilesData, storage, offlineGauge = false, createProvider, onPassage = null }) {
   const river = new River(riverData.coordinates, config.river.kmAnchor);
@@ -31,6 +32,8 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     intervalMin: config.gauge.refreshMinutes,
     offline: offlineGauge,
   });
+  const windAt = config.wind ?? { lat: 50.975, lon: 6.98 };
+  const wind = new WindService({ lat: windAt.lat, lon: windAt.lon, intervalMin: windAt.refreshMinutes ?? 15, offline: offlineGauge });
   const ratings = new Ratings({ storage });
   const scale = new PointScale({ storage });
   const passages = new Passages({ storage, river, revier: profiles.revier, config, estimate: estimateFromTrack });
@@ -50,7 +53,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       const h0 = interpolateDistance(wf.mean, d0), h1 = interpolateDistance(wf.mean, d1) ?? h0;
       const raw = rideScore(0.5 * (h0 ?? 0) + 0.5 * (h1 ?? 0), wf.heckSpeed_kmh);
       scale.add(String(vessel.mmsi), raw, t); // fließt in die Rangliste ein
-      return { rawScore: raw, modelPoints: scale.points(raw, t, String(vessel.mmsi)), height30_m: h0 == null ? null : Number(h0.toFixed(2)), waveSpeed_kmh: Number(wf.heckSpeed_kmh.toFixed(1)), stwKnots: Number((stw / 0.514444).toFixed(1)) };
+      return { ...(wind.at(t) ?? {}), rawScore: raw, modelPoints: scale.points(raw, t, String(vessel.mmsi)), height30_m: h0 == null ? null : Number(h0.toFixed(2)), waveSpeed_kmh: Number(wf.heckSpeed_kmh.toFixed(1)), stwKnots: Number((stw / 0.514444).toFixed(1)) };
     } catch {
       return null;
     }
@@ -62,6 +65,14 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       const p = river.pointAt(km * 1000 - river.kmOffset);
       revierLine.push([Number(p.lat.toFixed(6)), Number(p.lon.toFixed(6))]);
     }
+  }
+  // Richtung, in die der Rhein im Revier fließt (von der Mülheimer Brücke zum Niehler Hafen)
+  let revierFlowBearing = null;
+  if (revierLine.length > 1) {
+    const [a, b] = [revierLine[0], revierLine[revierLine.length - 1]];
+    const y = Math.sin((b[1] - a[1]) * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180);
+    const x = Math.cos(a[0] * Math.PI / 180) * Math.sin(b[0] * Math.PI / 180) - Math.sin(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) * Math.cos((b[1] - a[1]) * Math.PI / 180);
+    revierFlowBearing = Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360);
   }
   const provider = createProvider(config.provider, { store, config, river, spotProjection });
 
@@ -113,7 +124,8 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       r.points = ratings.expected(r, r.wake.modelPoints);
     }
     for (const r of upcoming) lastForecast.set(r.mmsi, { ...r, gaugeCm: g.gaugeCm });
-    for (const r of upcoming) passages.fromForecast({ ...r, gaugeCm: g.gaugeCm }, now);
+    const w = wind.at(now);
+    for (const r of upcoming) passages.fromForecast({ ...r, gaugeCm: g.gaugeCm, ...(w ?? {}) }, now);
     if (onPassage && passages.finalize(now, onPassage)) persist(now, true);
     for (const [k, r] of lastForecast) if (now - relevantAt(r) > 4 * 3600000) lastForecast.delete(k);
     persist(now);
@@ -142,6 +154,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       },
       provider: { id: config.provider, ...provider.status, messages: store.messageCount, lastMessageAt: store.lastMessageAt ? new Date(store.lastMessageAt).toISOString() : null },
       gauge: { ...g, ...envSum },
+      wind: { ...wind.state, compass: compassName(wind.state.dirDeg), beaufort: beaufort(wind.state.speed_kmh), vsRiver: windVsRiver(wind.state.dirDeg, revierFlowBearing), flowBearing: revierFlowBearing },
       model: { name: 'BAW GBB 2010 (Primär- + Sekundärwellen)', calibration: config.model.calibration },
       revier: profiles.revier ? { ...profiles.revier, wake: config.wake, line: revierLine } : null,
       next: future[0] ?? null,
@@ -254,5 +267,5 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  return { provider, gauge, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
+  return { provider, gauge, wind, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
 }

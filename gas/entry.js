@@ -5,6 +5,7 @@
 
 import { createCore } from '../src/core.js';
 import { CSV_COLS } from '../src/table.js';
+import { compassName } from '../src/wind.js';
 import config from '../config.json';
 import riverData from '../data/rhein.json';
 import profilesData from '../data/querprofile.json';
@@ -39,7 +40,7 @@ export function sheetRow(p) {
     p.name, String(p.mmsi), p.direction === 'upstream' ? 'Berg' : p.direction === 'downstream' ? 'Tal' : '', p.category ?? '', p.loadClass ?? '',
     r1(p.length, 0), r1(p.beam, 1), r1(p.draught, 1), r1(p.cargoTonnes, 0), p.loadRatio == null ? '' : Math.round(p.loadRatio * 100),
     r1(p.sogKnots != null ? p.sogKnots * 1.852 : null), r1(p.stwKnots != null ? p.stwKnots * 1.852 : null), r1(p.waveSpeed_kmh), r1(p.height30_m, 2),
-    points, by, r1(p.gaugeCm, 0), p.source === 'live' ? 'live gesehen' : 'aus Fahrtspur nachgeladen',
+    points, by, r1(p.gaugeCm, 0), r1(p.windKmh, 0), r1(p.gustsKmh, 0), p.windDirDeg == null ? '' : `${compassName(p.windDirDeg)} (${Math.round(p.windDirDeg)}°)`, p.source === 'live' ? 'live gesehen' : 'aus Fahrtspur nachgeladen',
     p.passedAt,
   ];
 }
@@ -57,6 +58,7 @@ export async function collect({ storage, maxTracks = 150, now = Date.now() }) {
     createProvider: () => ({ start() {}, stop() {}, pause() {}, resume() {}, status: {} }),
   });
   await core.gauge.refresh();
+  await core.wind.refresh();
 
   // Pegel und Abfluss zum Zeitpunkt jeder Durchfahrt (PEGELONLINE hält 30 Tage vor)
   const series = {};
