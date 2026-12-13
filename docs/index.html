@@ -247,6 +247,35 @@
   #map.picking { cursor: crosshair; outline: 2px solid var(--sand); }
   footer { margin-top: 22px; color: var(--muted); font-size: .74rem; }
   .ship-icon { transition: transform .5s; }
+
+  /* Verspiegelte, glasige Rückmeldung beim Überfahren aller anklickbaren Felder */
+  :is(button, select, a.cta, a.slot, .item, details.howto summary, .leaflet-control-zoom a) {
+    position: relative; overflow: hidden;
+    transition: transform .18s ease, box-shadow .2s ease, border-color .2s ease, filter .2s ease;
+  }
+  :is(button, a.cta, a.slot, .item, details.howto summary)::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background:
+      linear-gradient(115deg, transparent 30%, rgba(255,255,255,.30) 46%, rgba(255,255,255,.10) 54%, transparent 68%),
+      linear-gradient(180deg, rgba(255,255,255,.26) 0%, rgba(255,255,255,.08) 45%, rgba(255,255,255,0) 50%, rgba(255,255,255,.04) 100%);
+    background-size: 260% 100%, 100% 100%;
+    background-position: 130% 0, 0 0;
+    opacity: 0; transition: opacity .25s ease, background-position .7s ease;
+  }
+  @media (hover: hover) {
+    :is(button, select, a.cta, a.slot, .item, details.howto summary, .leaflet-control-zoom a):hover {
+      transform: translateY(-1px);
+      border-color: rgba(255,255,255,.38);
+      box-shadow: 0 8px 26px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(255,255,255,.06);
+      filter: brightness(1.06) saturate(1.1);
+      backdrop-filter: blur(6px) saturate(1.3);
+    }
+    :is(button, a.cta, a.slot, .item, details.howto summary):hover::after { opacity: 1; background-position: -40% 0, 0 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(button, select, a.cta, a.slot, .item, details.howto summary):hover { transform: none; }
+    :is(button, a.cta, a.slot, .item, details.howto summary)::after { transition: opacity .2s; }
+  }
 </style>
 </head>
 <body>
@@ -409,7 +438,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.13.1"></script>
+<script src="app.js?v=3.13.2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
