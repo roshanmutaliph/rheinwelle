@@ -69,7 +69,7 @@ test('Fertige Durchfahrten werden genau einmal gemeldet, die Tabelle enthält Pu
   const unrated = { ...done[0], expected: { points: 7, basis: 'Rechnung' } };
   const csv = toCsv([rated, unrated]);
   assert.match(csv, /Punkte 0–10;Punkte von/);
-  assert.match(csv, /LORELEI;1;Berg;Güterschiff;beladen;110;11,4;2,8;1500;80;9,1;13,9;13,9;0,33;9;eure Bewertung;170;live gesehen/);
+  assert.match(csv, /LORELEI;1;Berg;Güterschiff;beladen;110;11,4;2,8;1500;80;9,1;13,9;13,9;0,33;9;eure Bewertung;170;;;;live gesehen/);
   assert.match(csv, /;7;App \(Rechnung\);/);
 });
 

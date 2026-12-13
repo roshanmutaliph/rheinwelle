@@ -31,6 +31,11 @@ test('Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle', { ski
     if (url.includes('/track')) return resp(200, { geometry: { type: 'LineString', coordinates: coords }, properties: { times, sog } });
     if (url.includes('/W/measurements')) return resp(200, [{ timestamp: new Date(now - 3 * 3600000).toISOString(), value: 150 }]);
     if (url.includes('/Q/measurements')) return resp(200, [{ timestamp: new Date(now - 3 * 3600000).toISOString(), value: 1500 }]);
+    if (url.includes('open-meteo')) {
+      const t0 = Math.floor((now - 48 * 3600000) / 3600000) * 3600000, time = [], ws = [], wd = [], wg = [];
+      for (let i = 0; i < 96; i++) { time.push(new Date(t0 + i * 3600000).toISOString().slice(0, 16)); ws.push(18); wd.push(300); wg.push(30); }
+      return resp(200, { current: { time: time[48], wind_speed_10m: 18, wind_direction_10m: 300, wind_gusts_10m: 30 }, hourly: { time, wind_speed_10m: ws, wind_direction_10m: wd, wind_gusts_10m: wg } });
+    }
     if (url.includes('pegelonline')) return resp(200, { timeseries: [{ shortname: 'W', currentMeasurement: { value: 140, timestamp: new Date().toISOString() } }] });
     return resp(404, {});
   } };
@@ -59,6 +64,8 @@ test('Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle', { ski
   assert.equal(col('Richtung'), 'Berg');
   assert.ok(Number.isInteger(col('Punkte 0–10')) && col('Punkte 0–10') >= 0 && col('Punkte 0–10') <= 10, String(col('Punkte 0–10')));
   assert.equal(col('Pegel Köln cm'), 150);
+  assert.equal(col('Wind km/h'), 18);
+  assert.equal(col('Wind aus'), 'WNW (300°)');
   assert.ok(Object.prototype.toString.call(col('Datum')) === '[object Date]');
   assert.equal(triggers.length, 1);
   assert.ok(!calls.some((u) => u.includes('211000002/track')), 'kleine Boote nicht abfragen');

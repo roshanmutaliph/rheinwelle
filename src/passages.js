@@ -80,6 +80,9 @@ export class Passages {
       cargoTonnes: r.cargoTonnes,
       loadRatio: r.loadRatio,
       gaugeCm: r.gaugeCm ?? null,
+      windKmh: r.windKmh ?? null,
+      gustsKmh: r.gustsKmh ?? null,
+      windDirDeg: r.windDirDeg ?? null,
       direction: r.direction,
       passedAt: new Date((entry + exit) / 2).toISOString(),
       entryAt: r.revier.entryAt,
@@ -216,6 +219,9 @@ export class Passages {
       waveSpeed_kmh: est?.waveSpeed_kmh ?? null,
       stwKnots: est?.stwKnots ?? null,
       sogKnots: sogKn,
+      windKmh: est?.windKmh ?? null,
+      gustsKmh: est?.gustsKmh ?? null,
+      windDirDeg: est?.windDirDeg ?? null,
       source: 'nachgeladen',
     };
   }
