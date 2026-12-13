@@ -107,3 +107,12 @@ async function einrichten() {
   blatt_();
   return await sammeln();
 }
+
+/** Alles neu: Blatt leeren und Zustand vergessen, dann die letzten 48 Stunden neu sammeln. */
+async function neuAufbauen() {
+  var sh = blatt_();
+  sh.clear();
+  zustandsDatei_().setContent('{}');
+  blatt_();
+  return await sammeln();
+}
