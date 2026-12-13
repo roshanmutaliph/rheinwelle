@@ -58,6 +58,8 @@ function speicher_() {
 function blatt_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = ss.getSheetByName(BLATT) || ss.insertSheet(BLATT, 0);
+  var leer = ss.getSheetByName('Tabellenblatt1');
+  if (leer && leer.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(leer);
   if (sh.getLastRow() === 0) {
     sh.appendRow(Rheinwelle.COLUMNS);
     sh.setFrozenRows(1);
@@ -77,6 +79,9 @@ async function sammeln() {
     var sh = blatt_();
     if (ergebnis.rows.length) {
       sh.getRange(sh.getLastRow() + 1, 1, ergebnis.rows.length, ergebnis.rows[0].length).setValues(ergebnis.rows);
+      // zeitlich sortieren (nachgeladene Fahrten können älter sein als schon eingetragene)
+      var n = Rheinwelle.COLUMNS.length;
+      if (sh.getLastRow() > 2) sh.getRange(2, 1, sh.getLastRow() - 1, n).sort({ column: n, ascending: true });
     }
     sp.sichern();
     var info = 'Geprüft: ' + ergebnis.status.checked + ' von ' + ergebnis.status.total + ' Fahrtspuren, neu eingetragen: ' + ergebnis.newCount +
