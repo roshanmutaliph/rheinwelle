@@ -1,7 +1,7 @@
 /**
  * Rheinwelle Köln Nord – Sammler für die Schiffsdatenbank.
  *
- * Läuft auf Googles Servern. Alle 2 Stunden fragt er bei Open Waters nach,
+ * Läuft auf Googles Servern. Alle 10 Minuten fragt er bei Open Waters nach,
  * welche Bergfahrer in den letzten 48 Stunden durchs Revier Niehler Hafen –
  * Rhein-km 693 gefahren sind, berechnet Welle und Punkte und schreibt jede
  * neue Durchfahrt als Zeile in das Blatt „Durchfahrten“.
@@ -100,7 +100,7 @@ async function sammeln() {
   }
 }
 
-/** Einmal ausführen: Blatt anlegen, Zeitplan (alle 2 Stunden) setzen, ersten Durchgang starten. */
+/** Einmal ausführen: Blatt anlegen, Zeitplan (alle 10 Minuten) setzen, ersten Durchgang starten. */
 async function einrichten() {
   // Tabelle in einen eigenen Ordner „Rheinwelle“ legen
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -115,7 +115,7 @@ async function einrichten() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'sammeln') ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('sammeln').timeBased().everyHours(2).create();
+  ScriptApp.newTrigger('sammeln').timeBased().everyMinutes(10).create();
   blatt_();
   return await sammeln();
 }

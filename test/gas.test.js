@@ -53,7 +53,7 @@ test('Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle', { ski
     PropertiesService: { getScriptProperties: () => ({ setProperty() {} }) },
     SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'x', getSheetByName: (n) => (n === 'Durchfahrten' ? sheet : n === 'Bewertungen' ? bwSheet : null), insertSheet: () => sheet, getSheets: () => [sheet], deleteSheet() {} }) },
     DriveApp: { getFileById: () => ({ getParents: () => ({ hasNext: () => false }), moveTo() {} }), getRootFolder: () => ({ getId: () => 'root', getFilesByName: () => ({ hasNext: () => true, next: () => fileObj }), getFoldersByName: () => ({ hasNext: () => false }), createFolder: () => ({}) }) },
-    ScriptApp: { getProjectTriggers: () => triggers, deleteTrigger() {}, newTrigger: (fn) => ({ timeBased: () => ({ everyHours: (h) => ({ create: () => triggers.push({ fn, h, getHandlerFunction: () => fn }) }) }) }) },
+    ScriptApp: { getProjectTriggers: () => triggers, deleteTrigger() {}, newTrigger: (fn) => ({ timeBased: () => ({ everyHours: (h) => ({ create: () => triggers.push({ fn, h, getHandlerFunction: () => fn }) }), everyMinutes: (m) => ({ create: () => triggers.push({ fn, m, getHandlerFunction: () => fn }) }) }) }) },
   });
   const fileObj = { getBlob: () => ({ getDataAsString: () => file }), setContent: (s) => { file = s; } };
   vm.runInContext(readFileSync(ROOT + 'gas/Rheinwelle.gs', 'utf8'), ctx);
