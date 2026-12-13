@@ -41,7 +41,7 @@ test('Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle', { ski
   } };
   const rows = []; let file = '{}'; const triggers = [];
   const bwRows = [['ID']];
-  const bwSheet = { getLastRow: () => bwRows.length, getRange: () => ({ getValues: () => [] }) };
+  const bwSheet = { getLastRow: () => bwRows.length, getRange: () => ({ getValues: () => [[]], setValues() {} }) };
   const sheet = {
     getLastRow: () => rows.length, appendRow: (r) => rows.push(r), setFrozenRows() {},
     getRange: (a, b, n, m) => ({ setFontWeight() {}, setNumberFormat() {}, sort() {}, setValues: (vals) => { assert.equal(a, rows.length + 1); rows.push(...vals); } }),
