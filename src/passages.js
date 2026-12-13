@@ -9,6 +9,7 @@
 //     Revier, wird die Vorbeifahrt eingetragen. So tauchen auch Schiffe auf,
 //     die vorbeikamen, während die App geschlossen war.
 
+import { operatingHours } from './operating.js';
 import { classify, directionOf } from './model.js';
 
 const KEEP_MS = 48 * 3600000;
@@ -214,6 +215,7 @@ export class Passages {
       cargoTonnes: cls.cargoTonnes,
       loadRatio: cls.load ?? null,
       destination: v.destination?.trim?.() || null,
+      ...(() => { const o = operatingHours(times, tr?.properties?.sog ?? []); return { hoursPerDay: o?.hoursPerDay ?? null, operatingMode: o?.mode ?? null }; })(),
       direction,
       passedAt,
       entryAt: new Date(first.t).toISOString(),

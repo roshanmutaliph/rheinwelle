@@ -43,10 +43,12 @@ export function sheetRow(p) {
     points, by, r1(p.gaugeCm, 0), r1(p.windKmh, 0), r1(p.gustsKmh, 0), p.windDirDeg == null ? '' : `${compassName(p.windDirDeg)} (${Math.round(p.windDirDeg)}°)`, p.source === 'live' ? 'live gesehen' : 'aus Fahrtspur nachgeladen',
     p.passedAt,
     p.destination ?? '',
+    r1(p.hoursPerDay, 1), p.operatingMode == null ? '' : p.operatingMode === 24 ? 'rund um die Uhr' : p.operatingMode === 18 ? 'bis 18 h' : 'tagsüber (bis 14 h)',
   ];
 }
 
-export const COLUMNS = [...CSV_COLS.filter((c) => c !== 'Ziel (AIS)'), 'Zeitpunkt (UTC)', 'Ziel (AIS)'];
+const TAIL = ['Ziel (AIS)', 'Fahrstunden/Tag', 'Betrieb'];
+export const COLUMNS = [...CSV_COLS.filter((c) => !TAIL.includes(c)), 'Zeitpunkt (UTC)', ...TAIL];
 
 /**
  * Ein Durchgang. storage: { read(key), write(key, obj) }.
