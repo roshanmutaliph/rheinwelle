@@ -292,6 +292,7 @@
 
   <a href="#heute" class="slot none" id="slotMain"><div><div class="k">⏱ Zeitslot des Tages</div><div class="sub">wird berechnet …</div></div></a>
   <a href="#heute" class="cta today" id="ctaToday">🚢 Schiffe Heute<small>Alle Bergfahrer, die bis Sonnenuntergang ins Revier kommen</small></a>
+  <a href="#morgen" class="cta today" id="ctaTomorrow" style="background:linear-gradient(135deg,#f2c46d,#d9a441);margin-top:-8px">🌅 Schiffe Morgen<small>Schon unterwegs zwischen Krefeld und Rotterdam · typischer Tag</small></a>
 
   <section>
     <h2>Zeitstrahl <span id="tlHint">Balkenhöhe = geschätzte Wellenhöhe</span></h2>
@@ -330,6 +331,7 @@
         <p>Am Heck überlagern sich beide (Heckwelle + ½ Bugwelle). Im flachen Wasser steilen die Wellen auf; höher als 0,78 × Wassertiefe wird keine Welle, dann bricht sie. Entscheidend ist die Geschwindigkeit <em>durch das Wasser</em> (Bergfahrer: über Grund + Strömung) und der Tiefgang (aus AIS) – deshalb machen beladene Bergfahrer die besten Wellen.</p>
         <p><b>Mitsurfen im Revier:</b> Für jedes Schiff wird an vier Querprofilen zwischen Niehler Hafen und Rhein-km 693 gerechnet, wie hoch die Welle 30, 60 und 100 m neben der Bordwand ist, und wie schnell sie gegenüber dem Wasser läuft: die Heckwelle so schnell wie das Schiff durchs Wasser fährt, die schrägen Bugwellen mit etwa 82 % davon. Unter ca. 10 km/h trägt sie einen Pumpfoil kaum – deshalb sind Talfahrer trotz schneller Fahrt über Grund oft schwach. Daraus rechnet die App Punkte von 0 bis 10 – nach Rang, verglichen mit allen Schiffen der letzten 14 Tage: 5 ist ein durchschnittliches Schiff, 9 und 10 bekommen nur die etwa 3 besten Schiffe eines Tages. Sobald ihr Schiffe bewertet, ersetzen eure Punkte nach und nach die Rechnung: zuerst für ähnliche Schiffe, und für ein Schiff, das ihr schon bewertet habt, zählt vor allem eure Bewertung (★).</p>
         <p><b>Übliches Tempo je Schiff:</b> Die Datenbank merkt sich bei jeder Durchfahrt, wie schnell das Schiff im Revier durchs Wasser gefahren ist. Ist ein Schiff noch weit weg (z. B. bei Düsseldorf), rechnet die App seine Welle mit einer Mischung aus dem jetzigen Tempo und seinem üblichen Tempo im Revier – nach einer bekannten Fahrt halb-halb, nach drei Fahrten zu drei Vierteln das übliche, höchstens 80 %. Kurz vor dem Revier zählt wieder das aktuelle Tempo.</p>
+        <p><b>Schiffe morgen:</b> Die App schaut flussab bis Rotterdam nach Bergfahrern, deren AIS-Ziel hinter dem Revier liegt, und rechnet aus Entfernung und Tempo, wann sie ankommen. Wie viele Stunden am Tag ein Schiff fährt, sieht sie an seiner Fahrtspur: Wer nachts zwischen 0 und 4 Uhr fährt oder über 19 Stunden am Tag unterwegs ist, fährt rund um die Uhr; sonst rechnet sie Nachtpausen ein (bis 14 h: 6–20 Uhr, bis 18 h: 5–23 Uhr). Ist das unbekannt, reicht die Spanne von „fährt durch“ bis „nur tagsüber“. Der „typische Tag“ zählt in der Datenbank, wann an diesem Wochentag die meisten guten Bergfahrer kamen.</p>
         <p><b>Ziel:</b> Das Fahrtziel tippt die Besatzung ins AIS ein. Liegt es zwischen dem Schiff und dem Revierende – z. B. Leverkusen, Dormagen, Neuss oder der Niehler Hafen –, hält der Bergfahrer vorher an. Er ist dann als „endet vorher“ markiert und zählt nicht für die nächste Welle, den Zeitslot und „Top heute“. Bei Güterschiffen mit Ziel „Köln“ ohne Hafen steht „vielleicht Niehler Hafen“, sie zählen weiter mit. Ziele hinter dem Schiff gelten als veraltet und werden ignoriert.</p>
         <p><b>Tiefgang:</b> Angezeigt wird genau der Tiefgang, den das Schiff per AIS meldet. Die Besatzung gibt ihn von Hand ein – vergisst sie, ihn nach dem Laden oder Löschen zu ändern, stimmt die Angabe nicht.</p>
         <p>Das Verfahren ist für Uferbelastung gemacht und an Messungen geeicht, kennt aber euer Revier nicht. Darum zählen eure Bewertungen am Ende mehr als die Rechnung.</p>
@@ -365,6 +367,19 @@
     </section>
   </div>
 
+  <div id="tomorrowPage" hidden>
+    <section>
+      <a href="#" class="back">← Zurück zur Übersicht</a>
+      <h2 style="margin-top:14px">Schiffe morgen <span id="tmMeta"></span></h2>
+      <div class="sunline" id="tmSun"></div>
+      <div class="slot none" id="tmTypical"></div>
+      <div id="tmWind" class="wind" style="display:block"></div>
+      <h2 style="margin-top:18px;font-size:1rem">Schon unterwegs <span id="tmCount"></span></h2>
+      <div id="tmList" class="log"></div>
+      <p class="hint" id="tmHint" style="margin-top:12px"></p>
+    </section>
+  </div>
+
   <div id="ratePage" hidden>
     <section>
       <a href="#" class="back">← Zurück zur Übersicht</a>
@@ -394,7 +409,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.12.0"></script>
+<script src="app.js?v=3.13.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -868,7 +883,7 @@ async function loadSlot() {
 
 // ---------------- Schiffe heute (bis Sonnenuntergang)
 let todayData = null, todayTimer = null;
-const PLACES = [[700, 'Köln-Merkenich'], [708, 'Leverkusen'], [718, 'Monheim'], [725, 'Dormagen'], [735, 'Düsseldorf-Benrath'], [752, 'Düsseldorf'], [760, 'Düsseldorf-Kaiserswerth'], [999, 'Krefeld-Uerdingen']];
+const PLACES = [[700, 'Köln-Merkenich'], [708, 'Leverkusen'], [718, 'Monheim'], [725, 'Dormagen'], [735, 'Düsseldorf-Benrath'], [752, 'Düsseldorf'], [760, 'Düsseldorf-Kaiserswerth'], [772, 'Krefeld-Uerdingen'], [792, 'Duisburg'], [806, 'Walsum'], [832, 'Wesel'], [858, 'Emmerich'], [870, 'Lobith (Grenze)'], [897, 'Nijmegen'], [930, 'Tiel'], [962, 'Gorinchem'], [986, 'Dordrecht'], [99999, 'Rotterdam']];
 const placeAt = (km) => (PLACES.find(([k]) => km < k) ?? PLACES[PLACES.length - 1])[1];
 function renderToday() {
   const d = todayData;
@@ -910,12 +925,58 @@ async function loadToday(force = false) {
 $('todayFilter').addEventListener('change', renderToday);
 $('todayPage').querySelector('.back').addEventListener('click', (e) => { e.preventDefault(); history.length > 1 && location.hash === '#heute' ? history.back() : (location.hash = ''); });
 
+// ---------------- Morgen
+let tmData = null, tmTimer = null;
+const dayName = (iso) => new Date(iso).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: 'Europe/Berlin' });
+function renderTomorrow() {
+  const d = tmData;
+  if (!d) return;
+  $('tmMeta').textContent = d.sunrise ? '· ' + dayName(d.sunrise) : '';
+  $('tmSun').innerHTML = d.sunrise ? `<span>🌅 Sonnenaufgang <b class="num">${fmtTime(d.sunrise)}</b></span><span>Sonnenuntergang <b class="num">${fmtTime(d.sunset)} Uhr</b></span>${d.fetchedAt ? `<span>Stand <b class="num">${fmtTime(d.fetchedAt)} Uhr</b></span>` : ''}` : '';
+  // typischer Tag
+  const ty = d.typical, el = $('tmTypical');
+  if (!ty || !ty.enough) {
+    el.className = 'slot none';
+    el.innerHTML = `<div><div class="k">⏱ Typischer Tag</div><div class="sub">Noch zu wenig Daten in der Datenbank${ty?.totalDays != null ? ` (${ty.totalDays} ${ty.totalDays === 1 ? 'Tag' : 'Tage'})` : ''}. Nach 1–2 Wochen Sammeln steht hier der beste Zeitraum eines typischen Tages.</div></div>`;
+  } else {
+    el.className = 'slot';
+    el.innerHTML = `<div style="flex:1;min-width:220px"><div class="k">⏱ Typischer Tag · bester Zeitraum</div>
+      <div class="t num">${String(ty.fromH).padStart(2, '0')}–${String(ty.toH).padStart(2, '0')} Uhr</div>
+      <div class="sub">üblicherweise <b>${fmtNum(ty.ships)} Bergfahrer</b>, davon <b>${fmtNum(ty.good)} ab 7 Punkten</b> · aus ${ty.days} ${ty.basis === 'wochentag' ? 'gleichen Wochentagen' : 'Tagen (alle Wochentage)'} der Datenbank</div></div>`;
+  }
+  // Wind morgen
+  $('tmWind').innerHTML = d.wind.length ? `<div class="k" style="font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px">Wind morgen</div><div class="hours" style="display:flex;gap:6px;overflow-x:auto">${d.wind.map((h) => `<div>${fmtTime(h.at)}${windArrow(h.dirDeg)}<b class="num">${Math.round(h.speed_kmh)}</b>Böen ${Math.round(h.gusts_kmh ?? h.speed_kmh)}</div>`).join('')}</div>` : '';
+  // Liste
+  $('tmCount').textContent = d.list.length ? `· ${d.list.length} ${d.list.length === 1 ? 'Schiff' : 'Schiffe'}` : '';
+  const opText = (o) => !o ? 'Fahrzeiten unbekannt' : `fährt ${o.mode === 24 ? 'rund um die Uhr' : o.mode === 18 ? 'bis 18 h am Tag' : 'nur tagsüber (bis 14 h)'}${o.hoursPerDay != null ? ` (~${fmtNum(o.hoursPerDay, 0)} h/Tag)` : ''}`;
+  $('tmList').innerHTML = d.list.length ? d.list.map((v) => `<div class="tday">
+      <div class="t num">ca. ${fmtTime(v.likely)}<small>${fmtTime(v.earliest)}–${fmtTime(v.latest)} Uhr</small></div>
+      <div><div class="name">${esc(v.name)} ${endsTag(v)}</div>
+        <div class="sub">${esc(shipLine(v))}</div>
+        <div class="sub num">jetzt bei ${esc(placeAt(v.posKm))} · noch ${v.distanceKm} km · ${fmtNum(v.sogKmh)} km/h · ${esc(opText(v.operating))}</div></div>
+      <div class="w"><b class="num">${v.height30_m != null ? fmtNum(v.height30_m, 2) + ' m' : '–'}</b><br>${ptsBadge(v, 'margin-top:4px;display:inline-block')}</div>
+    </div>`).join('')
+    : `<div class="empty" style="padding:16px">${d.error ? 'Schiffsdaten gerade nicht abrufbar: ' + esc(d.error) : d.fetchedAt ? 'Gerade kein Bergfahrer unterwegs, der morgen bei Tageslicht ins Revier kommt.' : 'Suche Schiffe zwischen Krefeld und Rotterdam …'}</div>`;
+  $('tmHint').innerHTML = d.demo ? 'Demo-Modus: keine echten Schiffe.' :
+    `Gezeigt werden Bergfahrer zwischen Rhein-km ${d.coverage.fromKm} (Krefeld) und ${d.coverage.toKm} (Rotterdam), deren AIS-Ziel hinter dem Revier liegt.${d.noDestination ? ` ${d.noDestination} weitere Bergfahrer melden kein Ziel und fehlen hier.` : ''} Die Zeitspanne hängt davon ab, wie viele Stunden am Tag das Schiff fährt: Das liest die App aus seiner Fahrtspur der letzten 30 Stunden oder aus der Datenbank. Schiffe, die heute noch in Rotterdam, Antwerpen oder Duisburg liegen, sind hier noch nicht dabei.`;
+}
+async function loadTomorrow(force = false) {
+  try { tmData = await (await fetch('/api/morgen' + (force ? '?neu=1' : ''), { cache: 'no-store' })).json(); } catch { /* später erneut */ }
+  renderTomorrow();
+  clearTimeout(tmTimer);
+  if (!$('tomorrowPage').hidden) tmTimer = setTimeout(loadTomorrow, 5 * 60000);
+}
+$('tomorrowPage').querySelector('.back').addEventListener('click', (e) => { e.preventDefault(); history.length > 1 && location.hash === '#morgen' ? history.back() : (location.hash = ''); });
+
 async function route() {
-  const page = location.hash === '#bewerten' ? 'rate' : location.hash === '#heute' ? 'today' : 'main';
+  const page = location.hash === '#bewerten' ? 'rate' : location.hash === '#heute' ? 'today' : location.hash === '#morgen' ? 'tomorrow' : 'main';
   const sub = page === 'rate';
   $('mainView').hidden = page !== 'main';
   $('ratePage').hidden = page !== 'rate';
   $('todayPage').hidden = page !== 'today';
+  $('tomorrowPage').hidden = page !== 'tomorrow';
+  if (page === 'tomorrow') { clearTimeout(histTimer); clearTimeout(todayTimer); $('tmList').innerHTML = '<div class="empty" style="padding:16px">Suche Bergfahrer zwischen Krefeld und Rotterdam … (dauert beim ersten Mal bis zu 30 Sekunden)</div>'; loadTomorrow(); return; }
+  clearTimeout(tmTimer);
   window.scrollTo(0, 0);
   if (page === 'today') { clearTimeout(histTimer); $('todayList').innerHTML = '<div class="empty" style="padding:16px">Suche Schiffe zwischen Krefeld und Köln …</div>'; loadToday(); return; }
   clearTimeout(todayTimer);

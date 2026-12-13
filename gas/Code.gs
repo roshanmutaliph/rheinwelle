@@ -209,7 +209,8 @@ function schiffeStatistik_() {
   if (!sh || sh.getLastRow() < 2) return {};
   var kopf = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
   var cM = kopf.indexOf('MMSI'), cS = kopf.indexOf('Fahrt durchs Wasser km/h'), cR = kopf.indexOf('Richtung'),
-    cD = kopf.indexOf('Tiefgang m'), cT = kopf.indexOf('Zeitpunkt (UTC)'), cN = kopf.indexOf('Schiff');
+    cD = kopf.indexOf('Tiefgang m'), cT = kopf.indexOf('Zeitpunkt (UTC)'), cN = kopf.indexOf('Schiff'),
+    cH = kopf.indexOf('Fahrstunden/Tag');
   if (cM < 0 || cS < 0) return {};
   var vals = sh.getRange(2, 1, sh.getLastRow() - 1, kopf.length).getValues();
   var je = {};
@@ -217,8 +218,9 @@ function schiffeStatistik_() {
     var v = Number(r[cS]);
     if (!isFinite(v) || v <= 2 || (cR >= 0 && r[cR] !== 'Berg')) return;
     var m = String(r[cM]);
-    var x = je[m] || (je[m] = { s: [], d: [], last: null, name: '' });
+    var x = je[m] || (je[m] = { s: [], d: [], h: [], last: null, name: '' });
     x.s.push(v);
+    if (cH >= 0 && r[cH] !== '' && isFinite(Number(r[cH]))) x.h.push(Number(r[cH]));
     if (cD >= 0 && r[cD] !== '' && isFinite(Number(r[cD]))) x.d.push(Number(r[cD]));
     var t = cT >= 0 ? (r[cT] instanceof Date ? r[cT].toISOString() : String(r[cT])) : null;
     if (t && (!x.last || t > x.last)) x.last = t;
@@ -233,6 +235,7 @@ function schiffeStatistik_() {
       stwKmh: Math.round(md * 10) / 10,
       spreadKmh: x.s.length > 1 ? Math.round(med(x.s.map(function (v) { return Math.abs(v - md); })) * 10) / 10 : null,
       draught: x.d.length ? Math.round(med(x.d) * 10) / 10 : null,
+      hoursPerDay: x.h.length ? Math.round(med(x.h) * 10) / 10 : null,
       last: x.last,
       name: x.name,
     };
@@ -240,8 +243,35 @@ function schiffeStatistik_() {
   return out;
 }
 
+/** Typischer Tag: Bergfahrer je Wochentag × Stunde (Ortszeit) und wie viele davon gut (ab 7 Punkten). */
+function tagesStatistik_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BLATT);
+  var leer = function () { return Array.from({ length: 7 }, function () { return new Array(24).fill(0); }); };
+  var out = { ships: leer(), good: leer(), points: leer(), days: new Array(7).fill(0) };
+  if (!sh || sh.getLastRow() < 2) return out;
+  var kopf = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  var cT = kopf.indexOf('Zeitpunkt (UTC)'), cR = kopf.indexOf('Richtung'), cP = kopf.indexOf('Punkte 0–10');
+  if (cT < 0) return out;
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, kopf.length).getValues();
+  var tage = {};
+  vals.forEach(function (r) {
+    if (cR >= 0 && r[cR] !== 'Berg') return;
+    var t = r[cT] instanceof Date ? r[cT] : new Date(r[cT]);
+    if (isNaN(t.getTime())) return;
+    var wd = Number(Utilities.formatDate(t, 'Europe/Berlin', 'u')) % 7; // 0 = Sonntag
+    var h = Number(Utilities.formatDate(t, 'Europe/Berlin', 'H'));
+    tage[Utilities.formatDate(t, 'Europe/Berlin', 'yyyy-MM-dd')] = wd;
+    out.ships[wd][h]++;
+    var p = Number(r[cP]);
+    if (isFinite(p)) { out.points[wd][h] += p; if (p >= 7) out.good[wd][h]++; }
+  });
+  Object.keys(tage).forEach(function (k) { out.days[tage[k]]++; });
+  return out;
+}
+
 function doGet(e) {
   var action = e && e.parameter && e.parameter.action;
+  if (action === 'statistik') return json_({ ok: true, stats: tagesStatistik_() });
   if (action === 'schiffe') {
     var cache = CacheService.getScriptCache();
     var hit = cache.get('schiffe');

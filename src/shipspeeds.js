@@ -43,7 +43,9 @@ export class ShipSpeeds {
     const localMed = median(local);
     const remoteKn = r?.stwKmh != null ? r.stwKmh / KMH : null;
     const stwKnots = remoteKn == null ? localMed : localMed == null ? remoteKn : (remoteKn * remoteN + localMed * local.length) / n;
-    return { n, stwKnots, spreadKnots: r?.spreadKmh != null ? r.spreadKmh / KMH : null };
+    const localHours = (this.passages?.items ?? []).filter((p) => String(p.mmsi) === key && p.hoursPerDay != null).map((p) => p.hoursPerDay);
+    const hoursPerDay = r?.hoursPerDay ?? median(localHours);
+    return { n, stwKnots, spreadKnots: r?.spreadKmh != null ? r.spreadKmh / KMH : null, hoursPerDay };
   }
 
   async refresh(force = false) {

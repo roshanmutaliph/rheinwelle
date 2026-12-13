@@ -17,6 +17,7 @@ import { Calibration, windAgainstFlow } from './calibration.js';
 import { SharedRatings } from './shared.js';
 import { ShipSpeeds } from './shipspeeds.js';
 import { parseDestination, endsBeforeRevier } from './destination.js';
+import { operatingHours, arrivalWindow } from './operating.js';
 import { mapOpenWatersFeature } from './openwaters-map.js';
 import { WindService, windVsRiver, compassName, beaufort } from './wind.js';
 
@@ -52,20 +53,20 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
   const speeds = new ShipSpeeds({ storage, passages, url: config.provider !== 'demo' && !offlineGauge ? config.sharedRatingsUrl : null });
 
   /** Welle eines Schiffs nachträglich schätzen – aus Abmessungen, Tiefgang und Fahrt über Grund laut Fahrtspur. */
-  function estimateFromTrack(vessel, sogKn, km, t = Date.now()) {
+  function estimateFromTrack(vessel, sogKn, km, t = Date.now(), { record = true, stwKnots = null } = {}) {
     try {
       const cls = classify(vessel, config.model, memory);
       const g = gauge.state;
       const env = { gaugeCm: g.gaugeCm, dischargeM3s: g.dischargeM3s };
       const sec = profiles.at(km);
-      const stw = sogKn * 0.514444 + currentSpeed(env, sec, config.model); // Bergfahrt: über Grund + Strömung
+      const stw = stwKnots != null ? stwKnots * 0.514444 : sogKn * 0.514444 + currentSpeed(env, sec, config.model); // Bergfahrt: über Grund + Strömung
       const center = (sec.fairway.von_m + sec.fairway.bis_m) / 2;
       const wf = wakeForecast({ stw, center, cls, posKm: km }, profiles, env.gaugeCm, config.model, config.wake);
       if (!wf) return null;
       const [d0, d1] = config.wake.showDistances_m;
       const h0 = interpolateDistance(wf.mean, d0), h1 = interpolateDistance(wf.mean, d1) ?? h0;
       const raw = rideScore(0.5 * (h0 ?? 0) + 0.5 * (h1 ?? 0), wf.heckSpeed_kmh);
-      scale.add(String(vessel.mmsi), raw, t); // fließt in die Rangliste ein
+      if (record) scale.add(String(vessel.mmsi), raw, t); // fließt in die Rangliste ein (nicht bei Vorhersagen)
       return { ...(wind.at(t) ?? {}), rawScore: raw, modelPoints: scale.points(raw, t, String(vessel.mmsi)), height30_m: h0 == null ? null : Number(h0.toFixed(2)), waveSpeed_kmh: Number(wf.heckSpeed_kmh.toFixed(1)), stwKnots: Number((stw / 0.514444).toFixed(1)) };
     } catch {
       return null;
@@ -136,7 +137,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
   const FAR_BBOX = [50.93, 6.6, 51.34, 7.06];
   const farStore = new VesselStore(river);
   const far = { fetchedAt: 0, loading: null, error: null, count: 0 };
-  const coverageKm = Math.round(river.project(...riverData.coordinates[riverData.coordinates.length - 1]).km);
+  const coverageKm = Math.round(river.project(51.33, 6.725).km); // Nordrand des Ausschnitts (Krefeld-Uerdingen)
   function refreshFar(force = false) {
     if (config.provider === 'demo') return Promise.resolve();
     if (far.loading) return far.loading;
@@ -240,6 +241,152 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       error: far.error,
       demo: config.provider === 'demo',
       slot: now > sunset ? null : bestSlot(list, now),
+      list,
+    };
+  }
+
+  // ---------------- Morgen: Bergfahrer, die heute noch zwischen Krefeld und Rotterdam sind,
+  // und der typische Tag aus der Datenbank (Statistik je Wochentag und Stunde).
+  const TOMORROW_BBOX = [51.30, 4.45, 52.00, 6.80];
+  const tmStore = new VesselStore(river);
+  const tm = { fetchedAt: 0, loading: null, error: null, stats: null, statsAt: 0, opCache: new Map() };
+  const KMH = 1.852;
+
+  async function fetchOperating(mmsi, now) {
+    const c = tm.opCache.get(mmsi);
+    if (c && now - c.at < 6 * 3600000) return c.op;
+    try {
+      const from = new Date(now - 30 * 3600000).toISOString();
+      const r = await fetch(`https://ais.openwaters.io/v1/vessels/${mmsi}/track?from=${from}&interval=300`);
+      const tr = r.ok ? await r.json() : null;
+      const op = tr ? operatingHours(tr.properties?.times ?? [], tr.properties?.sog ?? [], { now, windowH: 30 }) : null;
+      tm.opCache.set(mmsi, { at: now, op });
+      return op;
+    } catch { return null; }
+  }
+
+  function tomorrowCandidates(now) {
+    const out = [];
+    for (const v of tmStore.list()) {
+      const pos = v.position;
+      if (!pos || now - pos.t > 3 * 3600000 || (v.length ?? 0) < 40) continue;
+      if (Math.abs(pos.offset) > 300 || pos.km <= (profiles.revier?.bisKm ?? 695.8) + 20) continue;
+      const sogKmh = (pos.sogKnots ?? 0) * KMH;
+      if (sogKmh < 3) continue; // liegt still (Hafen, Anker)
+      const dir = v.alongTrackSpeed && Math.abs(v.alongTrackSpeed.v) > 0.3 && v.alongTrackSpeed.spanSec >= 60
+        ? (v.alongTrackSpeed.v > 0 ? 'downstream' : 'upstream')
+        : (() => { const d = Math.abs((((pos.cog ?? 0) - pos.flowBearing) % 360 + 540) % 360 - 180); return d > 110 ? 'upstream' : d < 70 ? 'downstream' : 'crossing'; })();
+      if (dir !== 'upstream') continue;
+      const cls = classify(v, config.model, memory);
+      if (cls.group === 'Kleinfahrzeug' || cls.group === 'Schlepper') continue;
+      const dest = parseDestination(v.destination);
+      const ends = endsBeforeRevier(dest, { posKm: pos.km, direction: 'upstream', group: cls.group, revier: profiles.revier });
+      out.push({ v, pos, cls, dest, ends, sogKmh });
+    }
+    return out;
+  }
+
+  async function refreshTomorrow(force = false) {
+    if (config.provider === 'demo') return;
+    if (tm.loading) return tm.loading;
+    const now = Date.now();
+    tm.loading = (async () => {
+      try {
+        if (force || now - tm.fetchedAt > 10 * 60000) {
+          const res = await fetch(`https://ais.openwaters.io/v1/vessels?bbox=${TOMORROW_BBOX.join(',')}&max_age=3600`);
+          if (!res.ok) throw new Error(`Open Waters antwortet mit ${res.status}`);
+          const j = await res.json();
+          for (const f of j.features ?? []) for (const m of mapOpenWatersFeature(f)) tmStore.ingest(m, m.t ?? Date.now());
+          tm.fetchedAt = Date.now();
+          tm.error = null;
+          // Betriebsform der Kandidaten aus ihrer Spur (höchstens 30 Abrufe, gemerkt für 6 h)
+          let n = 0;
+          for (const c of tomorrowCandidates(now)) {
+            if (c.ends?.state === 'vorher' || !c.dest || speeds.get(c.v.mmsi)?.hoursPerDay != null || tm.opCache.has(c.v.mmsi)) continue;
+            if (++n > 30) break;
+            await fetchOperating(c.v.mmsi, now);
+            await new Promise((r) => setTimeout(r, 400));
+          }
+        }
+        if (config.sharedRatingsUrl && (force || now - tm.statsAt > 6 * 3600000)) {
+          try {
+            const j = await (await fetch(`${config.sharedRatingsUrl}?action=statistik&t=${now}`)).json();
+            if (j?.stats) { tm.stats = j.stats; tm.statsAt = now; }
+          } catch { /* Statistik optional */ }
+        }
+      } catch (e) {
+        tm.error = String(e.message ?? e);
+      } finally {
+        tm.loading = null;
+      }
+    })();
+    return tm.loading;
+  }
+
+  /** Bester Zeitraum (2 h) eines typischen Tages für diesen Wochentag aus der Datenbank. */
+  function typicalSlot(stats, wd, fromH, toH) {
+    if (!stats) return null;
+    const totalDays = stats.days.reduce((a, b) => a + b, 0);
+    if (totalDays < 3) return { enough: false, totalDays };
+    const useWd = stats.days[wd] >= 2;
+    const sum = (key, h) => (useWd ? stats[key][wd][h] : stats[key].reduce((s, row) => s + row[h], 0));
+    const days = useWd ? stats.days[wd] : totalDays;
+    let best = null;
+    for (let h = Math.max(0, fromH); h + 2 <= Math.min(24, toH); h++) {
+      const good = (sum('good', h) + sum('good', h + 1)) / days;
+      const ships = (sum('ships', h) + sum('ships', h + 1)) / days;
+      if (!best || good > best.good || (good === best.good && ships > best.ships)) best = { fromH: h, toH: h + 2, good, ships };
+    }
+    return best && { enough: true, ...best, good: Number(best.good.toFixed(1)), ships: Number(best.ships.toFixed(1)), basis: useWd ? 'wochentag' : 'alle Tage', days };
+  }
+
+  function tomorrowList(now = Date.now()) {
+    const tmr = new Date(now + 24 * 3600000);
+    const sun = sunTimes(tmr, config.spot.lat, config.spot.lon);
+    const sunrise = sun.sunrise?.getTime(), sunset = sun.sunset?.getTime();
+    const list = [];
+    let noDest = 0;
+    for (const c of tomorrowCandidates(now)) {
+      if (!c.dest) { noDest++; continue; }
+      if (c.ends?.state === 'vorher') continue;
+      const distKm = c.pos.km - (profiles.revier?.bisKm ?? 695.8);
+      const known = speeds.get(c.v.mmsi);
+      const op = known?.hoursPerDay != null ? { hoursPerDay: known.hoursPerDay, mode: known.hoursPerDay >= 19.5 ? 24 : known.hoursPerDay > 14.5 ? 18 : 14, from: 'datenbank' }
+        : tm.opCache.get(c.v.mmsi)?.op ? { ...tm.opCache.get(c.v.mmsi).op, from: 'spur' } : null;
+      const speed = Math.max(8, Math.min(18, c.sogKmh));
+      const win = arrivalWindow(distKm, speed, op?.mode ?? null, now);
+      if (win.latest < sunrise || win.earliest > sunset) continue; // nicht morgen bei Tageslicht
+      const t = Math.min(Math.max(win.likely, sunrise), sunset);
+      const est = estimateFromTrack({ ...c.v, mmsi: c.v.mmsi, name: c.v.name }, c.sogKmh / KMH, 694.4, t, { record: false, stwKnots: known?.stwKnots ?? null });
+      if (!est) continue;
+      const mpRaw = est.modelPoints;
+      const mp = learnedPoints(mpRaw, { stwKnots: est.stwKnots, draught: c.v.draught, gaugeCm: gauge.state.gaugeCm, windKmh: est.windKmh, windDirDeg: est.windDirDeg });
+      const points = ratings.expected({ mmsi: c.v.mmsi, category: c.cls.group, loadClass: c.cls.loadClass, draught: c.v.draught }, mp);
+      list.push({
+        mmsi: c.v.mmsi, name: c.v.name ?? `MMSI ${c.v.mmsi}`, category: c.cls.group, length: c.v.length ?? null, draught: c.v.draught ?? null,
+        dest: c.dest, endsBefore: c.ends, posKm: Number(c.pos.km.toFixed(1)), distanceKm: Math.round(distKm), sogKmh: Number(c.sogKmh.toFixed(1)),
+        operating: op, typicalStwKmh: known?.stwKnots != null ? Number((known.stwKnots * KMH).toFixed(1)) : null,
+        earliest: new Date(win.earliest).toISOString(), latest: new Date(win.latest).toISOString(), likely: new Date(win.likely).toISOString(),
+        height30_m: est.height30_m, waveSpeed_kmh: est.waveSpeed_kmh, points,
+      });
+    }
+    list.sort((a, b) => Date.parse(a.likely) - Date.parse(b.likely));
+    const hb = (t) => Number(new Date(t).toLocaleString('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', hour12: false })) % 24;
+    const wd = Number(new Date(tmr.toLocaleString('en-US', { timeZone: 'Europe/Berlin' })).getDay());
+    const windHours = sunrise ? wind.series.filter((x) => x.t >= sunrise && x.t <= sunset && hb(x.t) % 2 === 0)
+      .map((x) => ({ at: new Date(x.t).toISOString(), speed_kmh: x.speed, gusts_kmh: x.gusts, dirDeg: x.dir })) : [];
+    return {
+      generatedAt: new Date(now).toISOString(),
+      date: tmr.toISOString().slice(0, 10),
+      sunrise: sun.sunrise?.toISOString() ?? null,
+      sunset: sun.sunset?.toISOString() ?? null,
+      fetchedAt: tm.fetchedAt ? new Date(tm.fetchedAt).toISOString() : null,
+      error: tm.error,
+      demo: config.provider === 'demo',
+      coverage: { fromKm: Math.round(river.project(51.33, 6.725).km), toKm: Math.round(river.project(51.9088, 4.4878).km) },
+      noDestination: noDest,
+      typical: typicalSlot(tm.stats, wd, sunrise ? hb(sunrise) + 1 : 8, sunset ? hb(sunset) : 16),
+      wind: windHours,
       list,
     };
   }
@@ -380,6 +527,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
    */
   function handleApi(method, path, query = {}, body = {}) {
     if (path === '/api/board') return { status: 200, json: board() };
+    if (path === '/api/morgen') return refreshTomorrow(query.neu === '1').then(() => ({ status: 200, json: tomorrowList() }));
     if (path === '/api/heute') return refreshFar(query.neu === '1').then(() => ({ status: 200, json: todayList() }));
     if (path === '/api/health') return { status: 200, json: { ok: true, provider: provider.status, vessels: store.vessels.size, messages: store.messageCount } };
     if (path === '/api/river') return { status: 200, json: riverData };
@@ -429,5 +577,5 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  return { provider, gauge, wind, shared, calib, speeds, todayList, bestSlot, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
+  return { provider, gauge, wind, shared, calib, speeds, tomorrowList, refreshTomorrow, typicalSlot, todayList, bestSlot, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
 }
