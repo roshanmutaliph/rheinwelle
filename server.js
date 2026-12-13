@@ -107,7 +107,7 @@ export function createApp(config, { logbookFile, settingsFile, memoryFile, forec
     try {
       if (path.startsWith('/api/')) {
         const body = req.method === 'POST' ? await readBody(req) : {};
-        const r = core.handleApi(req.method, path, Object.fromEntries(url.searchParams), body);
+        const r = await core.handleApi(req.method, path, Object.fromEntries(url.searchParams), body);
         if (!r) { res.writeHead(404); return res.end(); }
         if (path.startsWith('/api/bewertung') && req.method !== 'GET' && r.status < 300) { writeRatingsCsv(); writeTables(); }
         if (path === '/api/health') r.json = { ...r.json, dataDir, dataWarning, version: JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version };
