@@ -52,6 +52,7 @@ core.gauge.start();
 core.wind.start();
 core.shared?.start();
 core.speeds.start();
+core.approach.start();
 core.provider.start();
 
 // Handy war gesperrt / Tab im Hintergrund → beim Zurückkommen alles auffrischen

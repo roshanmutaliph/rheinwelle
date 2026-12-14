@@ -1,7 +1,9 @@
 /**
  * Rheinwelle Köln Nord – Sammler für die Schiffsdatenbank.
  *
- * Läuft auf Googles Servern. Alle 10 Minuten fragt er bei Open Waters nach,
+ * Läuft auf Googles Servern. Alle 10 Minuten schreibt er ins Blatt „Anfahrt“, wo die
+ * Bergfahrer zwischen Krefeld und Köln gerade sind (für das Tempo über die letzte Stunde).
+ * Außerdem fragt er bei Open Waters nach,
  * welche Bergfahrer in den letzten 48 Stunden durchs Revier Niehler Hafen –
  * Rhein-km 693 gefahren sind, berechnet Welle und Punkte und schreibt jede
  * neue Durchfahrt als Zeile in das Blatt „Durchfahrten“.
@@ -77,6 +79,8 @@ async function sammeln() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) { console.log('Läuft schon.'); return 'Läuft schon.'; }
   try {
+    var anfahrtInfo = '';
+    try { anfahrtInfo = await anfahrtSammeln_(); } catch (err) { anfahrtInfo = 'Anfahrt-Fehler: ' + err; }
     var sp = speicher_();
     sp.write('bewertungen', { version: 1, entries: bwLesen_() }); // eure Bewertungen fließen in die Punkte ein
     var ergebnis = await Rheinwelle.collect({ storage: sp });
@@ -91,7 +95,7 @@ async function sammeln() {
     }
     sp.sichern();
     var info = 'Geprüft: ' + ergebnis.status.checked + ' von ' + ergebnis.status.total + ' Fahrtspuren, neu eingetragen: ' + ergebnis.newCount +
-      ', Pegel Köln: ' + ergebnis.gaugeCm + ' cm' + (ergebnis.status.error ? ', Fehler: ' + ergebnis.status.error : '');
+      ', Pegel Köln: ' + ergebnis.gaugeCm + ' cm, ' + anfahrtInfo + (ergebnis.status.error ? ', Fehler: ' + ergebnis.status.error : '');
     console.log(info);
     PropertiesService.getScriptProperties().setProperty('letzterLauf', new Date().toISOString() + ' – ' + info);
     return info;
@@ -269,9 +273,79 @@ function tagesStatistik_() {
   return out;
 }
 
+// ---------------- Anfahrt: Tempo der Bergfahrer auf dem Weg zum Revier --------------------
+var AF_BLATT = 'Anfahrt';
+var AF_TAGE = 7; // so lange bleiben die Meldungen stehen
+
+function afBlatt_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(AF_BLATT);
+  if (!sh) {
+    sh = ss.insertSheet(AF_BLATT);
+    sh.appendRow(Rheinwelle.APPROACH_COLUMNS);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, Rheinwelle.APPROACH_COLUMNS.length).setFontWeight('bold');
+    sh.getRange('A:A').setNumberFormat('dd.MM.yyyy');
+    sh.getRange('I:I').setNumberFormat('@'); // Zeitpunkt als Text lassen
+  }
+  return sh;
+}
+function afZeit_(v) { return v instanceof Date ? v.toISOString() : String(v); }
+
+/** Neue Meldungen anhängen (doppelte weglassen), Zeilen älter als AF_TAGE löschen. */
+async function anfahrtSammeln_() {
+  var rows = await Rheinwelle.approach({});
+  var sh = afBlatt_();
+  var n = Rheinwelle.APPROACH_COLUMNS.length;
+  var last = sh.getLastRow();
+  var schon = {};
+  if (last > 1) {
+    var von = Math.max(2, last - 800);
+    sh.getRange(von, 1, last - von + 1, n).getValues().forEach(function (r) { schon[r[3] + '|' + afZeit_(r[8])] = 1; });
+  }
+  var neu = rows.filter(function (r) { return !schon[r[3] + '|' + r[8]]; });
+  if (neu.length) sh.getRange(last + 1, 1, neu.length, n).setValues(neu);
+  // alte Zeilen oben entfernen
+  var grenze = new Date(Date.now() - AF_TAGE * 86400000).toISOString();
+  last = sh.getLastRow();
+  if (last > 1) {
+    var zeiten = sh.getRange(2, 9, Math.min(last - 1, 5000), 1).getValues();
+    var alt = 0;
+    while (alt < zeiten.length && afZeit_(zeiten[alt][0]) < grenze) alt++;
+    if (alt > 0) sh.deleteRows(2, alt);
+  }
+  CacheService.getScriptCache().remove('anfahrt');
+  return 'Anfahrt: ' + neu.length + ' neue Meldungen von ' + rows.length + ' Bergfahrern';
+}
+
+/** Meldungen der letzten Stunden je Schiff: { mmsi: [[t(ms), km, sog kn], …] } */
+function anfahrtLesen_(stunden) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(AF_BLATT);
+  if (!sh || sh.getLastRow() < 2) return {};
+  var last = sh.getLastRow();
+  var von = Math.max(2, last - 2500);
+  var grenze = Date.now() - stunden * 3600000;
+  var out = {};
+  sh.getRange(von, 1, last - von + 1, Rheinwelle.APPROACH_COLUMNS.length).getValues().forEach(function (r) {
+    var t = Date.parse(afZeit_(r[8]));
+    if (!(t >= grenze)) return;
+    var mmsi = String(r[3]).padStart(9, '0');
+    (out[mmsi] = out[mmsi] || []).push([t, Number(r[4]), Math.round(Number(r[5]) / 1.852 * 10) / 10]);
+  });
+  return out;
+}
+
 function doGet(e) {
   var action = e && e.parameter && e.parameter.action;
   if (action === 'statistik') return json_({ ok: true, stats: tagesStatistik_() });
+  if (action === 'anfahrt') {
+    var c = CacheService.getScriptCache();
+    var treffer = c.get('anfahrt');
+    if (treffer) return ContentService.createTextOutput(treffer).setMimeType(ContentService.MimeType.JSON);
+    var text = JSON.stringify({ ok: true, at: Date.now(), ships: anfahrtLesen_(3) });
+    if (text.length < 95000) c.put('anfahrt', text, 300);
+    return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
+  }
   if (action === 'schiffe') {
     var cache = CacheService.getScriptCache();
     var hit = cache.get('schiffe');
