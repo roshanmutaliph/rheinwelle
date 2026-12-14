@@ -9,6 +9,9 @@ import { compassName } from '../src/wind.js';
 import config from '../config.json';
 import riverData from '../data/rhein.json';
 import profilesData from '../data/querprofile.json';
+import { River } from '../src/river.js';
+import { angleDiff } from '../src/geo.js';
+import { mapOpenWatersFeature } from '../src/openwaters-map.js';
 
 const PEGEL = 'https://www.pegelonline.wsv.de/webservices/rest-api/v2/stations';
 
@@ -102,4 +105,38 @@ export async function collect({ storage, maxTracks = 150, budgetMs = 3.5 * 60000
   storage.write('eingetragen', { items: keep });
   core.persist(Date.now(), true);
   return { rows, status: core.passages.status, gaugeCm: current.gaugeCm, gaugeError: current.error, total: core.passages.items.length, newCount: rows.length, before: before.size };
+}
+
+// ---------------- Anfahrt: Bergfahrer zwischen Krefeld und Köln alle 10 Minuten mitschreiben.
+// Daraus rechnet die App das Tempo jedes Schiffs über die letzte Stunde – auch wenn niemand
+// die Seite offen hat. Eine Zeile je Schiff und Meldung.
+export const APPROACH_BBOX = [50.93, 6.6, 51.34, 7.06];
+export const APPROACH_COLUMNS = ['Datum', 'Uhrzeit', 'Schiff', 'MMSI', 'Rhein-km', 'Fahrt über Grund km/h', 'Tiefgang m', 'Ziel (AIS)', 'Zeitpunkt (UTC)'];
+
+export async function approach({ now = Date.now() } = {}) {
+  const river = new River(riverData.coordinates, config.river.kmAnchor);
+  const revierKm = profilesData.revier?.vonKm ?? 693;
+  const res = await fetch(`https://ais.openwaters.io/v1/vessels?bbox=${APPROACH_BBOX.join(',')}&max_age=1800`);
+  if (!res.ok) throw new Error(`Open Waters antwortet mit ${res.status}`);
+  const j = await res.json();
+  const rows = [];
+  for (const f of j.features ?? []) {
+    const msgs = mapOpenWatersFeature(f);
+    const st = msgs.find((m) => m.kind === 'static') ?? {};
+    const pos = msgs.find((m) => m.kind === 'position');
+    if (!pos || !Number.isFinite(pos.t) || now - pos.t > 30 * 60000) continue;
+    if ((pos.sogKnots ?? 0) < 1 || [1, 5, 6].includes(pos.navStatus)) continue;
+    const pr = river.project(pos.lat, pos.lon);
+    if (Math.abs(pr.offset) > 250) continue; // Hafenbecken
+    if (pr.km < revierKm - 0.5) continue; // schon oberhalb des Reviers
+    if (angleDiff(pos.cog ?? 0, pr.flowBearing) < 110) continue; // nur Bergfahrer (gegen die Strömung)
+    const t = new Date(pos.t);
+    const local = new Date(t.toLocaleString('en-US', { timeZone: 'Europe/Berlin' }));
+    rows.push([
+      new Date(local.getFullYear(), local.getMonth(), local.getDate()),
+      `${String(local.getHours()).padStart(2, '0')}:${String(local.getMinutes()).padStart(2, '0')}`,
+      st.name ?? '', pos.mmsi, r1(pr.km, 2), r1(pos.sogKnots * 1.852, 1), r1(st.draught, 1), st.destination ?? '', t.toISOString(),
+    ]);
+  }
+  return rows;
 }

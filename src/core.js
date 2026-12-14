@@ -52,6 +52,53 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
   const passages = new Passages({ storage, river, revier: profiles.revier, config, estimate: estimateFromTrack });
   const speeds = new ShipSpeeds({ storage, passages, url: config.provider !== 'demo' && !offlineGauge ? config.sharedRatingsUrl : null });
 
+  // ---------------- Anfahrt aus der Datenbank: Der Google-Sammler schreibt alle 10 Minuten auf,
+  // wo die Bergfahrer zwischen Krefeld und Köln sind. So kennt die App das Tempo jedes Schiffs
+  // über die letzte Stunde, auch direkt nach dem Öffnen.
+  const approach = {
+    url: config.sharedRatingsUrl && config.provider !== 'demo' && !offlineGauge ? config.sharedRatingsUrl : null,
+    ships: {}, fetchedAt: 0, error: null, loading: null,
+    refresh() {
+      if (!this.url) return Promise.resolve();
+      if (this.loading) return this.loading;
+      this.loading = (async () => {
+        try {
+          const j = await (await fetch(`${this.url}?action=anfahrt&t=${Math.floor(Date.now() / 120000)}`)).json();
+          if (j?.ok && j.ships) { this.ships = j.ships; this.fetchedAt = Date.now(); this.error = null; }
+        } catch (e) { this.error = String(e.message ?? e); } finally { this.loading = null; }
+      })();
+      return this.loading;
+    },
+    start() {
+      if (!this.url) return;
+      this.refresh();
+      const t = setInterval(() => this.refresh(), 5 * 60000);
+      t?.unref?.();
+    },
+    /** Meldungen aus der Datenbank in die Fahrtspur der bekannten Schiffe einmischen. */
+    apply(...stores) {
+      for (const [mmsi, samples] of Object.entries(this.ships)) {
+        for (const st of stores) {
+          const v = st.vessels.get(mmsi);
+          if (v) mergeHistory(v, samples);
+        }
+      }
+    },
+  };
+  function mergeHistory(v, samples) {
+    const have = new Set(v.history.map((h) => h.t));
+    let added = false;
+    for (const [t, km, sog] of samples) {
+      if (have.has(t) || !Number.isFinite(km)) continue;
+      v.history.push({ t, station: km * 1000 - river.kmOffset, sog: Number.isFinite(sog) ? sog : null, db: true });
+      added = true;
+    }
+    if (!added) return;
+    v.history.sort((a, b) => a.t - b.t);
+    const last = v.history[v.history.length - 1].t;
+    v.history = v.history.filter((h) => h.t >= last - 3900000);
+  }
+
   /** Welle eines Schiffs nachträglich schätzen – aus Abmessungen, Tiefgang und Fahrt über Grund laut Fahrtspur. */
   function estimateFromTrack(vessel, sogKn, km, t = Date.now(), { record = true, stwKnots = null } = {}) {
     try {
@@ -209,6 +256,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
   function upcomingUntil(now, until) {
     const m = { ...config.model, horizonMin: Math.max(0, (until - now) / 60000) + 30, staleAfterSec: 2400 };
     farStore.prune(now);
+    approach.apply(farStore, store);
     const byMmsi = new Map();
     for (const v of farStore.list()) byMmsi.set(v.mmsi, v);
     for (const v of store.list()) byMmsi.set(v.mmsi, v); // Live-Daten sind genauer
@@ -409,6 +457,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
 
   function board(now = Date.now()) {
     store.prune(now);
+    approach.apply(store);
     for (const v of store.list()) memory.observe(v, now);
     const g = gauge.state;
     const env = { gaugeCm: g.gaugeCm, dischargeM3s: g.dischargeM3s };
@@ -594,5 +643,5 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  return { provider, gauge, wind, shared, calib, speeds, tomorrowList, refreshTomorrow, typicalSlot, todayList, aheadList, bestSlot, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
+  return { provider, gauge, wind, shared, calib, speeds, approach, tomorrowList, refreshTomorrow, typicalSlot, todayList, aheadList, bestSlot, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
 }
