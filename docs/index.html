@@ -297,7 +297,7 @@
   .timeline .tship:hover { transform: scale(1.3); background: none; box-shadow: none; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
   @media (prefers-reduced-motion: reduce) { .timeline .tship { transition: none; } .timeline .tship.inside { animation: none; } }
   /* Abstand zwischen Zeitslot, „Schiffe Heute“, „Schiffe Morgen“ und den Karten */
-  #slotMain { margin: 20px 0 20px !important; }
+  #slotMain { margin: 4px 0 20px !important; }
   #ctaToday, #ctaTomorrow { margin: 0 0 20px !important; }
 </style>
 </head>
@@ -326,21 +326,6 @@
 
   <div id="mainView">
 
-
-  <div class="hero">
-    <div class="card next" id="nextCard">
-      <svg class="wave-art" width="360" height="140" viewBox="0 0 360 140" aria-hidden="true">
-        <path d="M0 90 C40 60 80 60 120 90 S200 120 240 90 S320 60 360 90 V140 H0Z" fill="#7fd8c9"/>
-        <path d="M0 110 C40 85 80 85 120 110 S200 135 240 110 S320 85 360 110 V140 H0Z" fill="#7fd8c9"/>
-      </svg>
-      <p class="eyebrow" id="nextTitle">Nächste surfbare Welle</p>
-      <div id="nextBody"><div class="count">–</div><div class="at">Warte auf Schiffsdaten …</div></div>
-    </div>
-    <div class="card best">
-      <p class="eyebrow" id="bestTitle">Größte Welle der nächsten 90 min</p>
-      <div id="bestBody" style="color:var(--muted)">–</div>
-    </div>
-  </div>
 
   <a href="#heute" class="slot none" id="slotMain"><div><div class="k">⏱ Zeitslot des Tages</div><div class="sub">wird berechnet …</div></div></a>
   <a href="#heute" class="cta today" id="ctaToday">🚢 Schiffe Heute<small>Alle Bergfahrer, die bis Sonnenuntergang ins Revier kommen</small></a>
@@ -461,7 +446,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.14.0"></script>
+<script src="app.js?v=3.14.1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -753,12 +738,10 @@ function renderAll() {
     f.value = [...f.options].some((o) => o.value === cur) ? cur : '5';
     f.dataset.mode = 'r';
   }
-  $('nextTitle').textContent = `Nächste surfbare Welle · ${data.revier.name}`;
-  $('bestTitle').textContent = 'Beste Welle der nächsten 90 min';
   $('tlHint').textContent = `nächste ${TL_HOURS} Stunden · Schiffe fahren nach rechts zum Revier · Zahl = Punkte`;
   const onlyUp = data.directions && data.directions.length === 1 && data.directions[0] === 'upstream';
   $('listTitle').textContent = 'Schiffe durchs Revier' + (onlyUp ? ' · nur Bergfahrer' : '');
-  renderNextRevier(); renderBestRevier(); renderTimelineRevier(); renderListRevier();
+  renderTimelineRevier(); renderListRevier();
   renderLog();
 }
 
