@@ -40,3 +40,15 @@ test('Meldungen aus dem Google-Sammler glätten das Tempo weit vor dem Revier', 
     globalThis.fetch = realFetch;
   }
 });
+
+import { crossingFromGap } from '../src/passages.js';
+test('AIS-Lücke im Revier: Durchfahrt aus Punkt davor und danach (MUDARA, 14.12.)', () => {
+  const revier = { vonKm: 693.0, bisKm: 695.8 };
+  const t1 = Date.parse('2026-12-14T07:36:00Z'), t2 = Date.parse('2026-12-14T08:21:00Z');
+  const r = crossingFromGap([{ km: 698.3, t: t1 }, { km: 689.6, t: t2 }], revier);
+  assert.equal(r.length, 2);
+  assert.ok(r[0].t > t1 && r[1].t < t2 && r[0].t < r[1].t);
+  assert.ok(r[0].sog > 5 && r[0].sog < 7.5); // ~11,6 km/h
+  // zu große Lücke oder Schiff lag still → keine Durchfahrt
+  assert.equal(crossingFromGap([{ km: 698, t: t1 }, { km: 689, t: t1 + 3 * 3600000 }], revier).length, 0);
+});
