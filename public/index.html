@@ -276,6 +276,29 @@
     :is(button, select, a.cta, a.slot, .item, details.howto summary):hover { transform: none; }
     :is(button, a.cta, a.slot, .item, details.howto summary)::after { transition: opacity .2s; }
   }
+
+  /* Zeitstrahl mit Schiffen (5 h) */
+  .timeline { height: 132px; }
+  .timeline .tick { top: auto; bottom: 0; height: 100%; padding: 0 0 3px 4px; display: flex; flex-direction: column; justify-content: flex-end; line-height: 1.15; }
+  .timeline .tick small { font-size: .62rem; opacity: .75; }
+  .timeline .axis { height: 30px; }
+  .timeline .now { display: none; }
+  .timeline .goal { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--foam); box-shadow: 0 0 10px var(--foam); }
+  .timeline .goal span { position: absolute; bottom: 3px; right: 6px; text-align: right; font-size: .68rem; color: var(--foam); font-weight: 700; line-height: 1.15; white-space: nowrap; }
+  .timeline .goal small { display: block; font-weight: 400; font-size: .62rem; opacity: .8; }
+  .timeline .tship { position: absolute; width: 34px; height: 24px; margin-left: -34px; padding: 0; background: none; border: 0; cursor: pointer; transition: left 4.8s linear; overflow: visible; }
+  .timeline .tship svg { position: absolute; left: 0; bottom: 0; width: 34px; height: 16px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+  .timeline .tship b { position: absolute; top: 0; right: 1px; font-size: .66rem; line-height: 1; }
+  .timeline .tship::before { content: ''; position: absolute; left: -10px; bottom: 5px; width: 10px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.45)); }
+  .timeline .tship.inside { margin-left: -17px; animation: tlpulse 1.6s ease-in-out infinite; }
+  @keyframes tlpulse { 50% { transform: translateY(-2px); } }
+  .timeline .tlempty { position: absolute; left: 0; right: 0; top: 34px; text-align: center; font-size: .8rem; color: var(--muted); }
+  .timeline .tship::after { display: none !important; }
+  .timeline .tship:hover { transform: scale(1.3); background: none; box-shadow: none; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  @media (prefers-reduced-motion: reduce) { .timeline .tship { transition: none; } .timeline .tship.inside { animation: none; } }
+  /* Abstand zwischen Zeitslot, „Schiffe Heute“, „Schiffe Morgen“ und den Karten */
+  #slotMain { margin: 20px 0 20px !important; }
+  #ctaToday, #ctaTomorrow { margin: 0 0 20px !important; }
 </style>
 </head>
 <body>
@@ -633,25 +656,56 @@ function renderBestRevier() {
     <div class="rowline"><span>Welle läuft</span><span class="num">${fmtNum(v.wake.heckSpeed_kmh)} km/h</span></div>
     <div class="rowline"><span>Tiefgang</span><span class="num">${v.draught != null ? fmtNum(v.draught) + ' m' : 'keine Angabe'}</span></div>`;
 }
+// ---------------- Zeitstrahl: 5 Stunden, kleine Schiffe fahren von links nach rechts zum Revier
+const TL_HOURS = 5, TL_PAD_L = 3, TL_PAD_R = 9; // Prozent Rand links/rechts
+let tlData = null, tlTimer = null;
+async function loadTimeline() {
+  try { tlData = await (await fetch('/api/zeitstrahl?stunden=' + TL_HOURS, { cache: 'no-store' })).json(); renderTimelineRevier(); } catch { /* später erneut */ }
+  clearTimeout(tlTimer);
+  tlTimer = setTimeout(loadTimeline, 2 * 60000);
+}
+const tlX = (frac) => TL_PAD_L + Math.min(1, Math.max(0, frac)) * (100 - TL_PAD_L - TL_PAD_R);
+// Anteil auf der Achse: 0 = in 5 h (links), 1 = jetzt am Revier (rechts)
+const tlFrac = (entryMs, now) => 1 - (entryMs - now) / (TL_HOURS * 3600000);
+function shipSvg(col) {
+  return `<svg viewBox="0 0 34 16" aria-hidden="true"><path d="M1 9h29l3-3-1 6c-.4 1.8-1.6 3-3.2 3H5.5C3.6 15 2 13.5 1.6 11.6z" fill="${col}"/><rect x="3" y="3" width="6" height="6" rx="1" fill="${col}" opacity=".85"/><rect x="4.3" y="4.2" width="3.4" height="1.6" rx=".4" fill="#0b1a1c" opacity=".55"/><rect x="11" y="6" width="17" height="3" rx="1" fill="${col}" opacity=".55"/></svg>`;
+}
 function renderTimelineRevier() {
   const el = $('timeline');
-  const horizon = 90 * 60 * 1000, now = Date.now();
-  const list = data.revierVessels.filter(ridesThrough);
-  const maxH = Math.max(0.4, ...list.map((v) => v.wake.heights[0].h ?? 0));
+  const now = Date.now();
+  const src = tlData?.list ?? data?.revierVessels ?? [];
+  const list = src.filter(ridesThrough).filter((v) => Date.parse(v.revier.exitAt) > now && tlFrac(Date.parse(v.revier.entryAt), now) >= 0);
   let html = '';
-  for (let m = 0; m <= 90; m += 15) html += `<div class="tick" style="left:${(m / 90) * 100}%">${m === 0 ? 'jetzt' : '+' + m + ' min'}</div>`;
-  html += '<div class="axis"></div><div class="now"></div>';
-  for (const v of list) {
-    const a = Math.max(0, (Date.parse(v.revier.entryAt) - now) / horizon), b = Math.min(1, (Date.parse(v.revier.exitAt) - now) / horizon);
-    if (a > 1) continue;
-    const col = lvlColor(ptsLevel(v.points.points));
-    html += `<div class="span" style="left:${a * 100}%;width:${Math.max(0.5, (b - a) * 100)}%;background:${col}"></div>`;
-    const h = Math.max(6, ((v.wake.heights[0].h ?? 0) / maxH) * 64);
-    html += `<div class="bar" title="${esc(v.name)} · ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} · ~${fmtNum(v.wake.heights[0].h, 2)} m" data-mmsi="${v.mmsi}" style="left:${Math.max(0.6, a * 100)}%;height:${h}px;background:${col}"></div>`;
+  for (let h = TL_HOURS; h >= 1; h--) {
+    const at = new Date(now + h * 3600000);
+    html += `<div class="tick" style="left:${tlX(1 - h / TL_HOURS)}%">+${h} h<small>${fmtTime(at.toISOString())}</small></div>`;
   }
+  html += `<div class="axis"></div><div class="goal" style="left:${tlX(1)}%"><span>Revier<small>jetzt</small></span></div>`;
+  // Spuren verteilen, damit sich Schiffe nicht überdecken
+  const lanes = [-99, -99, -99];
+  for (const v of list) {
+    const x = tlX(tlFrac(Date.parse(v.revier.entryAt), now));
+    let lane = lanes.findIndex((last) => x - last > 11);
+    if (lane < 0) lane = lanes.indexOf(Math.min(...lanes));
+    lanes[lane] = x;
+    const inside = Date.parse(v.revier.entryAt) <= now;
+    const col = lvlColor(ptsLevel(v.points.points));
+    html += `<button class="tship${inside ? ' inside' : ''}" data-mmsi="${v.mmsi}" data-entry="${v.revier.entryAt}" style="left:${x}%;top:${8 + lane * 27}px" title="${esc(v.name)} · ${inside ? 'jetzt im Revier' : 'ab ' + fmtTime(v.revier.entryAt) + ' Uhr im Revier'} · ${v.points.points} Punkte · ~${fmtNum(v.wake.heights[0].h, 2)} m">${shipSvg(col)}<b style="color:${col}">${v.points.points}</b></button>`;
+  }
+  if (!list.length) html += `<div class="tlempty">In den nächsten ${TL_HOURS} Stunden ist kein Bergfahrer in Sicht.</div>`;
   el.innerHTML = html;
-  el.querySelectorAll('.bar').forEach((b) => b.onclick = () => { openMmsi = b.dataset.mmsi; renderListRevier(); document.querySelector(`.item[data-mmsi="${openMmsi}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  el.querySelectorAll('.tship').forEach((b) => b.onclick = () => {
+    const item = document.querySelector(`#list .item[data-mmsi="${b.dataset.mmsi}"]`);
+    if (item) { openMmsi = b.dataset.mmsi; renderListRevier(); document.querySelector(`#list .item[data-mmsi="${openMmsi}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else location.hash = '#heute';
+  });
 }
+// Schiffe gleiten mit der Zeit nach rechts (ohne alles neu zu zeichnen)
+function moveTimelineShips() {
+  const now = Date.now();
+  $('timeline').querySelectorAll('.tship').forEach((b) => { b.style.left = tlX(tlFrac(Date.parse(b.dataset.entry), now)) + '%'; });
+}
+setInterval(moveTimelineShips, 5000);
 function stationTable(v) {
   const ds = data.revier.wake.showDistances_m;
   return `<table class="st"><tr><th style="text-align:left">Stelle</th>${ds.map((d) => `<th>${d} m</th>`).join('')}<th>Seite</th></tr>
@@ -700,7 +754,7 @@ function renderAll() {
   }
   $('nextTitle').textContent = `Nächste surfbare Welle · ${data.revier.name}`;
   $('bestTitle').textContent = 'Beste Welle der nächsten 90 min';
-  $('tlHint').textContent = 'Balken = Einfahrt ins Revier, Linie = Zeit im Revier';
+  $('tlHint').textContent = `nächste ${TL_HOURS} Stunden · Schiffe fahren nach rechts zum Revier · Zahl = Punkte`;
   const onlyUp = data.directions && data.directions.length === 1 && data.directions[0] === 'upstream';
   $('listTitle').textContent = 'Schiffe durchs Revier' + (onlyUp ? ' · nur Bergfahrer' : '');
   renderNextRevier(); renderBestRevier(); renderTimelineRevier(); renderListRevier();
@@ -1115,7 +1169,7 @@ function tick() {
   document.querySelectorAll('[data-rv]').forEach((el) => { if (!data) return; const v = data.revierVessels.find((x) => x.revier.entryAt === el.dataset.rv); if (v) { const t = revierTime(v); el.innerHTML = `${t.big}<small>${t.unit}</small>`; } });
   document.querySelectorAll('[data-cd3]').forEach((el) => { const c = countdown(el.dataset.cd3); el.textContent = c.past ? 'vorbei' : c.big === 'jetzt' ? 'jetzt' : 'in ' + c.big + ' ' + c.unit; });
 }
-load().then(route).then(() => loadSlot());
+load().then(route).then(() => { loadSlot(); loadTimeline(); });
 setInterval(load, 10000);
 setInterval(tick, 1000);
 </script>

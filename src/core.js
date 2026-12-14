@@ -205,10 +205,9 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  function todayList(now = Date.now()) {
-    const sun = sunTimes(new Date(now), config.spot.lat, config.spot.lon);
-    const sunset = sun.sunset?.getTime() ?? now;
-    const m = { ...config.model, horizonMin: Math.max(0, (sunset - now) / 60000) + 30, staleAfterSec: 2400 };
+  /** Alle Bergfahrer aus Live- und Fern-Ausschnitt, die bis `until` ins Revier kommen. */
+  function upcomingUntil(now, until) {
+    const m = { ...config.model, horizonMin: Math.max(0, (until - now) / 60000) + 30, staleAfterSec: 2400 };
     farStore.prune(now);
     const byMmsi = new Map();
     for (const v of farStore.list()) byMmsi.set(v.mmsi, v);
@@ -220,7 +219,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       const r = markDestination(forecastVessel(withTypical(v), spotProjection, env, ctx, m, now), v);
       if (r.excluded || !r.revier || !r.wake) continue;
       const entry = Date.parse(r.revier.entryAt), exit = Date.parse(r.revier.exitAt);
-      if (exit < now || entry > sunset) continue;
+      if (exit < now || entry > until) continue;
       r.wake.modelPointsRaw = scale.points(r.wake.rawScore, now, r.mmsi);
       r.wake.modelPoints = learnedPoints(r.wake.modelPointsRaw, forecastSituation(r, Date.parse(r.revier?.entryAt ?? now) || now));
       r.points = ratings.expected(r, r.wake.modelPoints);
@@ -231,6 +230,19 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       list.push(r);
     }
     list.sort((a, b) => Date.parse(a.revier.entryAt) - Date.parse(b.revier.entryAt));
+    return list;
+  }
+
+  /** Zeitstrahl: alle Bergfahrer der nächsten Stunden (Standard 5 h), unabhängig vom Sonnenuntergang. */
+  function aheadList(now = Date.now(), hours = 5) {
+    const list = upcomingUntil(now, now + hours * 3600000);
+    return { generatedAt: new Date(now).toISOString(), hours, coverageKm, error: far.error, list };
+  }
+
+  function todayList(now = Date.now()) {
+    const sun = sunTimes(new Date(now), config.spot.lat, config.spot.lon);
+    const sunset = sun.sunset?.getTime() ?? now;
+    const list = upcomingUntil(now, sunset);
     return {
       generatedAt: new Date(now).toISOString(),
       sunrise: sun.sunrise?.toISOString() ?? null,
@@ -532,6 +544,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
   function handleApi(method, path, query = {}, body = {}) {
     if (path === '/api/board') return { status: 200, json: board() };
     if (path === '/api/morgen') return refreshTomorrow(query.neu === '1').then(() => ({ status: 200, json: tomorrowList() }));
+    if (path === '/api/zeitstrahl') return refreshFar(false).then(() => ({ status: 200, json: aheadList(Date.now(), Math.min(8, Math.max(1, Number(query.stunden) || 5))) }));
     if (path === '/api/heute') return refreshFar(query.neu === '1').then(() => ({ status: 200, json: todayList() }));
     if (path === '/api/health') return { status: 200, json: { ok: true, provider: provider.status, vessels: store.vessels.size, messages: store.messageCount } };
     if (path === '/api/river') return { status: 200, json: riverData };
@@ -581,5 +594,5 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  return { provider, gauge, wind, shared, calib, speeds, tomorrowList, refreshTomorrow, typicalSlot, todayList, bestSlot, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
+  return { provider, gauge, wind, shared, calib, speeds, tomorrowList, refreshTomorrow, typicalSlot, todayList, aheadList, bestSlot, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
 }
