@@ -338,6 +338,18 @@ function anfahrtLesen_(stunden) {
 function doGet(e) {
   var action = e && e.parameter && e.parameter.action;
   if (action === 'statistik') return json_({ ok: true, stats: tagesStatistik_() });
+  if (action === 'durchfahrten') {
+    // Alle Durchfahrten der letzten 48 h, die der Sammler gefunden hat (für die Bewerten-Seite)
+    var cd = CacheService.getScriptCache();
+    var hit = cd.get('durchfahrten');
+    if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+    var items = (speicher_().read('passagen') || {}).items || [];
+    var grenze48 = Date.now() - 48 * 3600000;
+    items = items.filter(function (p) { return Date.parse(p.passedAt) > grenze48; });
+    var txt = JSON.stringify({ ok: true, at: Date.now(), items: items });
+    if (txt.length < 95000) cd.put('durchfahrten', txt, 300);
+    return ContentService.createTextOutput(txt).setMimeType(ContentService.MimeType.JSON);
+  }
   if (action === 'anfahrt') {
     var c = CacheService.getScriptCache();
     var treffer = c.get('anfahrt');
