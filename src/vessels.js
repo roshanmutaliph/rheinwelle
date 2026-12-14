@@ -2,7 +2,7 @@
 // kurze Spur, aus der die Geschwindigkeit entlang des Flusses geschätzt wird.
 
 export class VesselStore {
-  constructor(river, { historySec = 900, forgetAfterSec = 1800 } = {}) {
+  constructor(river, { historySec = 3900, forgetAfterSec = 1800 } = {}) {
     this.river = river;
     this.historySec = historySec;
     this.forgetAfterSec = forgetAfterSec;
@@ -62,10 +62,10 @@ export class VesselStore {
         offset: p.offset,
         flowBearing: p.flowBearing,
       };
-      v.history.push({ t, station: p.station });
+      v.history.push({ t, station: p.station, sog: msg.sogKnots ?? null });
       const cutoff = t - this.historySec * 1000;
       while (v.history.length && v.history[0].t < cutoff) v.history.shift();
-      v.alongTrackSpeed = regressionSpeed(v.history);
+      v.alongTrackSpeed = regressionSpeed(v.history.filter((h) => h.t >= t - 900000));
     }
   }
 
@@ -96,4 +96,25 @@ export function regressionSpeed(history) {
   const v = (n * sxy - sx * sy) / den;
   const spanSec = (history[n - 1].t - t0) / 1000;
   return { v, spanSec, samples: n };
+}
+
+/**
+ * Geglättete Fahrt über ein Zeitfenster (Sekunden, gezählt ab der letzten Meldung):
+ * Tempo entlang des Flusses aus der Spur (Regression) und Median der gemeldeten Fahrt über Grund.
+ * Ein kurzes Bremsen oder ein Ausreißer in einer einzelnen Meldung zählt so kaum.
+ */
+export function smoothedMotion(history, windowSec) {
+  if (!history?.length) return null;
+  const last = history[history.length - 1].t;
+  const win = history.filter((h) => h.t >= last - windowSec * 1000);
+  const track = regressionSpeed(win);
+  const sogs = win.map((h) => h.sog).filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+  const sogMedianKnots = sogs.length >= 3 ? (sogs.length % 2 ? sogs[(sogs.length - 1) / 2] : (sogs[sogs.length / 2 - 1] + sogs[sogs.length / 2]) / 2) : null;
+  return { track, sogMedianKnots, samples: win.length, spanSec: (last - win[0].t) / 1000 };
+}
+
+/** Glättungsfenster je nach Entfernung zum Revier: nah 15 min, ab ~20 km 60 min. */
+export function smoothingWindowSec(distanceM) {
+  const km = Math.max(0, distanceM / 1000);
+  return Math.round(Math.min(60, Math.max(15, 15 + (km - 5) * 3)) * 60);
 }

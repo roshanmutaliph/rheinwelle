@@ -36,6 +36,7 @@
 
 import { angleDiff } from './geo.js';
 import { rideScore } from './scale.js';
+import { smoothedMotion, smoothingWindowSec } from './vessels.js';
 
 const G = 9.81;
 const KN = 0.514444; // m/s pro Knoten
@@ -450,17 +451,23 @@ export function forecastVessel(vessel, spot, env, ctx, m, now = Date.now()) {
 
   // Geschwindigkeit entlang des Flusses: aus der Spur der letzten Minuten,
   // sonst aus Fahrt über Grund und Kurs.
-  const track = vessel.alongTrackSpeed; // m/s, + = stromab
+  const track0 = vessel.alongTrackSpeed; // m/s, + = stromab (letzte 15 min)
   let dir = directionOf(pos.cog, pos.flowBearing);
-  let sog = (pos.sogKnots ?? 0) * KN;
+  if (track0 && Math.abs(track0.v) > 0.3 && track0.spanSec >= 60) dir = track0.v > 0 ? 'downstream' : 'upstream';
+  // Tempo glätten: je weiter das Schiff noch weg ist, desto länger das Zeitfenster (15–60 min).
+  const distToSpot = Math.abs(spot.station - pos.station);
+  const windowSec = smoothingWindowSec(distToSpot);
+  const sm = smoothedMotion(vessel.history, windowSec);
+  const track = sm?.track && sm.track.spanSec >= 60 ? sm.track : track0;
+  let sog = (sm?.sogMedianKnots ?? pos.sogKnots ?? 0) * KN;
   let along;
-  if (track && Math.abs(track.v) > 0.3 && track.spanSec >= 60) {
+  if (track && Math.abs(track.v) > 0.3 && track.spanSec >= 60 && (track.v > 0) === (dir === 'downstream')) {
     along = Math.abs(track.v);
-    dir = track.v > 0 ? 'downstream' : 'upstream';
     sog = Math.max(sog * 0.5, along); // SOG kann in Kurven größer sein als die Flussprojektion
   } else {
     along = Math.abs(sog * Math.cos(angleDiff(pos.cog ?? 0, pos.flowBearing) * RAD));
   }
+  const speedSmoothing = { windowMin: Math.round(windowSec / 60), spanMin: Math.round((track?.spanSec ?? 0) / 60), samples: sm?.samples ?? 1 };
   if (sog < m.minSpeedKnots * KN || along < 0.3) return { ...out, excluded: 'fährt nicht' };
   if (dir !== 'upstream' && dir !== 'downstream') return { ...out, excluded: 'quert den Fluss' };
   if (ctx.directions && !ctx.directions.includes(dir)) return { ...out, excluded: dir === 'downstream' ? 'Talfahrt (ausgeblendet)' : 'Bergfahrt (ausgeblendet)' };
@@ -603,6 +610,7 @@ export function forecastVessel(vessel, spot, env, ctx, m, now = Date.now()) {
     shipType: vessel.shipType ?? null,
     destination: vessel.destination ?? null,
     sogKnots: Number((sog / KN).toFixed(1)),
+    speedSmoothing,
     speedThroughWaterKnots: Number((stw / KN).toFixed(1)),
     stwSource,
     current_ms: r2(current),
