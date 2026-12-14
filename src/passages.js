@@ -14,9 +14,9 @@ import { classify, directionOf } from './model.js';
 
 const KEEP_MS = 48 * 3600000;
 const RECHECK_MS = 6 * 3600000; // eine Spur frühestens nach 6 h erneut prüfen
-// Rhein stromauf von Köln bis etwa Mainz/Wiesbaden: Bergfahrer, die in den
-// letzten 48 h durchs Revier kamen, sind jetzt irgendwo hier.
-const UPSTREAM_BBOX = [49.9, 6.8, 51.0, 8.4];
+// Rhein stromauf von Köln bis etwa Karlsruhe, dazu Mosel, Main und Neckar: Bergfahrer, die in den
+// letzten 48 h durchs Revier kamen, sind jetzt irgendwo hier (in 48 h schaffen sie bis ~350 km).
+const UPSTREAM_BBOX = [48.9, 6.3, 51.0, 9.3];
 
 export class Passages {
   constructor({ storage = null, river, revier, config, estimate = null }) {
@@ -125,7 +125,7 @@ export class Passages {
    * Vorbeifahrten der letzten 48 h bei Open Waters nachschlagen.
    * Höchstens maxTracks Spuren pro Durchgang (Open Waters erlaubt 120 Abrufe pro Minute).
    */
-  loadHistory({ maxTracks = 80, directions = ['upstream'], budgetMs = Infinity } = {}) {
+  loadHistory({ maxTracks = 140, directions = ['upstream'], budgetMs = Infinity } = {}) {
     if (this.loading) return this.loading;
     this.status = { running: true, checked: 0, total: 0, found: 0, finishedAt: null, error: null };
     this.loading = (async () => {

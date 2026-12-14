@@ -52,3 +52,24 @@ test('AIS-Lücke im Revier: Durchfahrt aus Punkt davor und danach (MUDARA, 14.12
   // zu große Lücke oder Schiff lag still → keine Durchfahrt
   assert.equal(crossingFromGap([{ km: 698, t: t1 }, { km: 689, t: t1 + 3 * 3600000 }], revier).length, 0);
 });
+
+test('Bewerten-Liste übernimmt die Durchfahrten aus der Datenbank', async () => {
+  const config = read('config.json');
+  config.provider = 'openwaters';
+  const now = Date.now();
+  const items = Array.from({ length: 30 }, (_, i) => ({ mmsi: String(211000100 + i), name: 'S' + i, direction: 'upstream', passedAt: new Date(now - (i + 1) * 3600000).toISOString(), modelPoints: 5, source: 'nachgeladen' }));
+  items.push({ mmsi: '211000999', name: 'TAL', direction: 'downstream', passedAt: new Date(now - 3600000).toISOString() });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u) => ({ ok: true, status: 200, json: async () => (String(u).includes('durchfahrten') ? { ok: true, items } : { ok: true, ships: {} }) });
+  try {
+    const core = createCore(structuredClone(config), {
+      riverData: read('data/rhein.json'), profilesData: read('data/querprofile.json'), storage: null, offlineGauge: false,
+      createProvider: () => ({ start() {}, status: {} }),
+    });
+    await core.dbPassages.refresh();
+    const r = await core.handleApi('GET', '/api/passagen', { hours: '48' });
+    assert.equal(r.json.items.length, 30);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

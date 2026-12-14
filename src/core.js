@@ -85,6 +85,38 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       }
     },
   };
+  // ---------------- Durchfahrten aus der Datenbank: Der Google-Sammler prüft alle 10 Minuten bis zu
+  // 150 Fahrtspuren und kennt so alle Schiffe der letzten 48 h. Die Bewerten-Seite übernimmt diese Liste,
+  // statt sich nur auf die eigene (kurze) Suche des Handys zu verlassen.
+  const dbPassages = {
+    url: approach.url, fetchedAt: 0, count: 0, error: null, loading: null,
+    refresh() {
+      if (!this.url) return Promise.resolve();
+      if (this.loading) return this.loading;
+      this.loading = (async () => {
+        try {
+          const j = await (await fetch(`${this.url}?action=durchfahrten&t=${Math.floor(Date.now() / 120000)}`)).json();
+          if (j?.ok && Array.isArray(j.items)) {
+            const dirs = config.directions ?? null;
+            for (const p of j.items) {
+              if (!p?.mmsi || !p.passedAt) continue;
+              if (dirs && p.direction && !dirs.includes(p.direction)) continue;
+              passages.upsert({ ...p, source: p.source === 'live' ? 'live' : 'nachgeladen' });
+            }
+            passages.save();
+            this.count = j.items.length; this.fetchedAt = Date.now(); this.error = null;
+          }
+        } catch (e) { this.error = String(e.message ?? e); } finally { this.loading = null; }
+      })();
+      return this.loading;
+    },
+    start() {
+      if (!this.url) return;
+      this.refresh();
+      const t = setInterval(() => this.refresh(), 10 * 60000);
+      t?.unref?.();
+    },
+  };
   function mergeHistory(v, samples) {
     const have = new Set(v.history.map((h) => h.t));
     let added = false;
@@ -614,6 +646,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       if (config.provider === 'demo') {
         passages.status = { running: false, checked: 0, total: 0, found: 0, finishedAt: null, error: 'im Demo-Modus nicht verfügbar' };
       } else {
+        dbPassages.refresh().then(() => persist(Date.now(), true));
         passages.loadHistory({ directions: config.directions ?? null }).then(() => persist(Date.now(), true));
       }
       return { status: 202, json: { status: passages.status } };
@@ -643,5 +676,5 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return null;
   }
 
-  return { provider, gauge, wind, shared, calib, speeds, approach, tomorrowList, refreshTomorrow, typicalSlot, todayList, aheadList, bestSlot, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
+  return { provider, gauge, wind, shared, calib, speeds, approach, dbPassages, tomorrowList, refreshTomorrow, typicalSlot, todayList, aheadList, bestSlot, refreshFar, store, river, profiles, memory, ratings, passages, scale, enrichPassage, board, rate, setSpot, handleApi, persist, riverData, get spotProjection() { return spotProjection; } };
 }
