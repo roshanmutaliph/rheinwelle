@@ -26,7 +26,7 @@ export class Passages {
     this.revier = revier;
     this.config = config;
     this.items = storage?.read('passagen')?.items ?? [];
-    this.checked = storage?.read('spurpruefung')?.items ?? {};
+    this.checked = storage?.read('spurpruefung2')?.items ?? {};
     this.loading = null;
     this.status = { running: false, checked: 0, total: 0, found: 0, finishedAt: null, error: null };
     this.prune();
@@ -39,7 +39,7 @@ export class Passages {
 
   save() {
     this.storage?.write('passagen', { items: this.items });
-    this.storage?.write('spurpruefung', { items: this.checked });
+    this.storage?.write('spurpruefung2', { items: this.checked });
   }
 
   /** Vorbeifahrt eintragen oder aktualisieren (gleiches Schiff, ±3 h = dieselbe Fahrt). */
@@ -156,8 +156,10 @@ export class Passages {
               const tr = await r.json();
               const p = this.passageFromTrack(v, tr, directions);
               if (p) { this.upsert(p); this.status.found++; }
-            }
-            this.checked[v.mmsi] = Date.now();
+              // Noch keine Durchfahrt, Schiff aber in der Nähe von Köln: in 30 min erneut prüfen
+              // (sonst wird ein Bergfahrer, der gerade erst anrollt, 6 h lang nicht mehr angeschaut).
+              this.checked[v.mmsi] = p || !(v.lat > 50.85 && v.lat < 51.35) ? Date.now() : Date.now() - RECHECK_MS + 30 * 60000;
+            } else this.checked[v.mmsi] = Date.now();
           } catch { /* einzelne Spur übergehen */ }
           this.status.checked++;
           await sleep(450);
@@ -186,7 +188,9 @@ export class Passages {
       if (pr.distanceToAxis > 300) continue;
       pts.push({ km: pr.km, t: Date.parse(times[i]), sog: tr?.properties?.sog?.[i] ?? null });
     }
-    const inside = pts.filter((p) => p.km >= this.revier.vonKm - 0.3 && p.km <= this.revier.bisKm + 0.3 && Number.isFinite(p.t));
+    let inside = pts.filter((p) => p.km >= this.revier.vonKm - 0.3 && p.km <= this.revier.bisKm + 0.3 && Number.isFinite(p.t));
+    // Kein Spurpunkt im Revier (AIS-Lücke)? Dann Durchfahrt aus dem Punkt davor und danach errechnen.
+    if (!inside.length) inside = crossingFromGap(pts, this.revier);
     if (!inside.length) return null;
     inside.sort((x, y) => x.t - y.t);
     const first = inside[0], last = inside[inside.length - 1];
@@ -232,6 +236,32 @@ export class Passages {
       source: 'nachgeladen',
     };
   }
+}
+
+/**
+ * Zwei aufeinanderfolgende Spurpunkte auf beiden Seiten des Reviers (höchstens 2 h auseinander):
+ * Ein- und Ausfahrt linear dazwischen schätzen. Tempo = Strecke ÷ Zeit (in Knoten).
+ */
+export function crossingFromGap(pts, revier) {
+  const ok = pts.filter((p) => Number.isFinite(p.t) && Number.isFinite(p.km)).sort((x, y) => x.t - y.t);
+  for (let i = 1; i < ok.length; i++) {
+    const a = ok[i - 1], b = ok[i];
+    const dt = b.t - a.t;
+    if (dt <= 0 || dt > 2 * 3600000) continue;
+    const up = a.km > revier.bisKm && b.km < revier.vonKm;
+    const down = a.km < revier.vonKm && b.km > revier.bisKm;
+    if (!up && !down) continue;
+    const kmh = Math.abs(b.km - a.km) / (dt / 3600000);
+    if (kmh < 2 || kmh > 40) continue; // unplausibel (lag z. B. lange still)
+    const tAt = (km) => a.t + ((km - a.km) / (b.km - a.km)) * dt;
+    const sogKn = kmh / 1.852;
+    const e1 = { km: up ? revier.bisKm : revier.vonKm, sog: sogKn, interpolated: true };
+    const e2 = { km: up ? revier.vonKm : revier.bisKm, sog: sogKn, interpolated: true };
+    e1.t = Math.round(tAt(e1.km));
+    e2.t = Math.round(tAt(e2.km));
+    return [e1, e2];
+  }
+  return [];
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

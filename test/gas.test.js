@@ -46,12 +46,18 @@ test('Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle', { ski
     getLastRow: () => rows.length, getLastColumn: () => (rows[0] ?? []).length, appendRow: (r) => rows.push(r), setFrozenRows() {},
     getRange: (a, b, n, m) => ({ setFontWeight() {}, setNumberFormat() {}, sort() {}, setValues: (vals) => { assert.equal(a, rows.length + 1); rows.push(...vals); } }),
   };
+  const afRows = [];
+  const afSheet = {
+    getLastRow: () => afRows.length, appendRow: (r) => afRows.push(r), setFrozenRows() {}, deleteRows() {},
+    getRange: () => ({ setFontWeight() {}, setNumberFormat() {}, getValues: () => [], setValues: (vals) => afRows.push(...vals) }),
+  };
   const ctx = vm.createContext({
     console: { log() {}, warn() {} }, UrlFetchApp,
+    CacheService: { getScriptCache: () => ({ get: () => null, put() {}, remove() {} }) },
     Utilities: { sleep() {} },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ setProperty() {} }) },
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'x', getSheetByName: (n) => (n === 'Durchfahrten' ? sheet : n === 'Bewertungen' ? bwSheet : null), insertSheet: () => sheet, getSheets: () => [sheet], deleteSheet() {} }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'x', getSheetByName: (n) => (n === 'Durchfahrten' ? sheet : n === 'Bewertungen' ? bwSheet : n === 'Anfahrt' && afRows.length ? afSheet : null), insertSheet: (n) => (n === 'Anfahrt' ? afSheet : sheet), getSheets: () => [sheet], deleteSheet() {} }) },
     DriveApp: { getFileById: () => ({ getParents: () => ({ hasNext: () => false }), moveTo() {} }), getRootFolder: () => ({ getId: () => 'root', getFilesByName: () => ({ hasNext: () => true, next: () => fileObj }), getFoldersByName: () => ({ hasNext: () => false }), createFolder: () => ({}) }) },
     ScriptApp: { getProjectTriggers: () => triggers, deleteTrigger() {}, newTrigger: (fn) => ({ timeBased: () => ({ everyHours: (h) => ({ create: () => triggers.push({ fn, h, getHandlerFunction: () => fn }) }), everyMinutes: (m) => ({ create: () => triggers.push({ fn, m, getHandlerFunction: () => fn }) }) }) }) },
   });
@@ -76,4 +82,5 @@ test('Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle', { ski
   assert.match(info2, /neu eingetragen: 0/);
   assert.equal(rows.length, 2);
   assert.ok(JSON.parse(file).punkteskala, 'Punkteskala wird gespeichert');
+  assert.equal(afRows[0]?.[4], 'Rhein-km', 'Blatt „Anfahrt“ mit Kopfzeile');
 });
