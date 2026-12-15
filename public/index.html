@@ -286,11 +286,11 @@
   .timeline .axis { height: 30px; }
   .timeline .now { display: none; }
   .timeline .goal { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--foam); box-shadow: 0 0 10px var(--foam); }
-  .timeline .goal span { position: absolute; bottom: 3px; right: 6px; text-align: right; font-size: .68rem; color: var(--foam); font-weight: 700; line-height: 1.15; white-space: nowrap; }
+  .timeline .goal span { position: absolute; bottom: 3px; left: 6px; text-align: left; font-size: .68rem; color: var(--foam); font-weight: 700; line-height: 1.15; white-space: nowrap; }
   .timeline .goal small { display: block; font-weight: 400; font-size: .62rem; opacity: .8; }
   .timeline .tship { position: absolute; width: 34px; height: 24px; margin-left: -34px; padding: 0; background: none; border: 0; cursor: pointer; transition: left 4.8s linear; overflow: visible; }
   .timeline .tship svg { position: absolute; left: 0; bottom: 0; width: 34px; height: 16px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
-  .timeline .tship b { position: absolute; top: 0; right: 1px; font-size: .66rem; line-height: 1; }
+  .timeline .tship b { position: absolute; top: -2px; right: 0; text-shadow: 0 0 3px #0b1a1c, 0 0 3px #0b1a1c; font-size: .66rem; line-height: 1; }
   .timeline .tship::before { content: ''; position: absolute; left: -10px; bottom: 5px; width: 10px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.45)); }
   .timeline .tship.inside { margin-left: -17px; animation: tlpulse 1.6s ease-in-out infinite; }
   @keyframes tlpulse { 50% { transform: translateY(-2px); } }
@@ -653,7 +653,8 @@ async function loadTimeline() {
   clearTimeout(tlTimer);
   tlTimer = setTimeout(loadTimeline, 2 * 60000);
 }
-const tlX = (frac) => TL_PAD_L + Math.min(1, Math.max(0, frac)) * (100 - TL_PAD_L - TL_PAD_R);
+let tlPadL = TL_PAD_L, tlPadR = TL_PAD_R; // wird beim Zeichnen so gesetzt, dass auch ein Schiff ganz links vollständig zu sehen ist
+const tlX = (frac) => tlPadL + Math.min(1, Math.max(0, frac)) * (100 - tlPadL - tlPadR);
 // Anteil auf der Achse: 0 = in 5 h (links), 1 = jetzt am Revier (rechts)
 const tlFrac = (entryMs, now) => 1 - (entryMs - now) / (TL_HOURS * 3600000);
 function shipSvg(col) {
@@ -664,23 +665,32 @@ function renderTimelineRevier() {
   const now = Date.now();
   const src = tlData?.list ?? data?.revierVessels ?? [];
   const list = src.filter(ridesThrough).filter((v) => Date.parse(v.revier.exitAt) > now && tlFrac(Date.parse(v.revier.entryAt), now) >= 0);
+  const W = el.clientWidth || 360;
+  const SHIP = 34, GAP = 8; // Breite eines Schiffs (mit Zahl) und Mindestabstand in Pixeln
+  tlPadL = Math.max(TL_PAD_L, ((SHIP + 4) / W) * 100);
+  tlPadR = Math.max(TL_PAD_R, (54 / W) * 100); // rechts Platz für „Revier · jetzt“
   let html = '';
   for (let h = TL_HOURS; h >= 1; h--) {
     const at = new Date(now + h * 3600000);
     html += `<div class="tick" style="left:${tlX(1 - h / TL_HOURS)}%">+${h} h<small>${fmtTime(at.toISOString())}</small></div>`;
   }
   html += `<div class="axis"></div><div class="goal" style="left:${tlX(1)}%"><span>Revier<small>jetzt</small></span></div>`;
-  // Spuren verteilen, damit sich Schiffe nicht überdecken
-  const lanes = [-99, -99, -99];
+  // Spuren verteilen: so viele Reihen wie nötig, damit kein Schiff und keine Zahl verdeckt wird
+  const lanes = []; // je Reihe die belegten Bereiche [links, rechts] in Pixeln
+  let ships = '';
   for (const v of list) {
     const x = tlX(tlFrac(Date.parse(v.revier.entryAt), now));
-    let lane = lanes.findIndex((last) => x - last > 11);
-    if (lane < 0) lane = lanes.indexOf(Math.min(...lanes));
-    lanes[lane] = x;
     const inside = Date.parse(v.revier.entryAt) <= now;
+    const left = (x / 100) * W - (inside ? SHIP / 2 : SHIP);
+    const right = left + SHIP + 4;
+    let lane = lanes.findIndex((occ) => occ.every(([l, r]) => right + GAP <= l || left >= r + GAP));
+    if (lane < 0) { lanes.push([]); lane = lanes.length - 1; }
+    lanes[lane].push([left, right]);
     const col = lvlColor(ptsLevel(v.points.points));
-    html += `<button class="tship${inside ? ' inside' : ''}" data-mmsi="${v.mmsi}" data-entry="${v.revier.entryAt}" style="left:${x}%;top:${8 + lane * 27}px" title="${esc(v.name)} · ${inside ? 'jetzt im Revier' : 'ab ' + fmtTime(v.revier.entryAt) + ' Uhr im Revier'} · ${v.points.points} Punkte · ~${fmtNum(v.wake.heights[0].h, 2)} m">${shipSvg(col)}<b style="color:${col}">${v.points.points}</b></button>`;
+    ships += `<button class="tship${inside ? ' inside' : ''}" data-mmsi="${v.mmsi}" data-entry="${v.revier.entryAt}" style="left:${x}%;top:${10 + lane * 30}px" title="${esc(v.name)} · ${inside ? 'jetzt im Revier' : 'ab ' + fmtTime(v.revier.entryAt) + ' Uhr im Revier'} · ${v.points.points} Punkte · ~${fmtNum(v.wake.heights[0].h, 2)} m">${shipSvg(col)}<b style="color:${col}">${v.points.points}</b></button>`;
   }
+  html += ships;
+  el.style.height = Math.max(132, 10 + lanes.length * 30 + 46) + 'px';
   if (!list.length) html += `<div class="tlempty">In den nächsten ${TL_HOURS} Stunden ist kein Bergfahrer in Sicht.</div>`;
   el.innerHTML = html;
   el.querySelectorAll('.tship').forEach((b) => b.onclick = () => {
@@ -692,9 +702,13 @@ function renderTimelineRevier() {
 // Schiffe gleiten mit der Zeit nach rechts (ohne alles neu zu zeichnen)
 function moveTimelineShips() {
   const now = Date.now();
+  // Erreicht ein Schiff das Revier, neu verteilen (es bleibt dann an der Linie stehen)
+  if ([...$('timeline').querySelectorAll('.tship:not(.inside)')].some((b) => Date.parse(b.dataset.entry) <= now)) return renderTimelineRevier();
   $('timeline').querySelectorAll('.tship').forEach((b) => { b.style.left = tlX(tlFrac(Date.parse(b.dataset.entry), now)) + '%'; });
 }
 setInterval(moveTimelineShips, 5000);
+let tlResize = null;
+window.addEventListener('resize', () => { clearTimeout(tlResize); tlResize = setTimeout(renderTimelineRevier, 200); });
 function stationTable(v) {
   const ds = data.revier.wake.showDistances_m;
   return `<table class="st"><tr><th style="text-align:left">Stelle</th>${ds.map((d) => `<th>${d} m</th>`).join('')}<th>Seite</th></tr>
