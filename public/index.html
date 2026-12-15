@@ -302,6 +302,8 @@
   #slotMain { margin: 4px 0 20px !important; }
   #ctaToday, #ctaTomorrow { margin: 0 0 20px !important; }
   .listlead { margin: -4px 0 12px; color: var(--muted); font-size: .95rem; }
+  .star { color: #ffd24a; text-shadow: 0 0 6px rgba(255,210,74,.6); margin-left: 3px; font-size: 1.05em; }
+  .timeline .tship b .tstar { font-style: normal; color: #ffd24a; margin-right: 1px; }
 </style>
 </head>
 <body>
@@ -500,6 +502,8 @@ function shipLine(v) {
   if (v.dest?.label) bits.push(`Ziel ${v.dest.label}`);
   return bits.join(' · ');
 }
+// ★ = hat von euch schon einmal eine 10 bekommen
+const starTag = (v) => (v?.star ? ' <span class="star" title="Dieses Schiff hat von euch schon einmal eine 10 bekommen">★</span>' : '');
 // Hält der Bergfahrer laut AIS-Ziel schon vor dem Revier?
 const ridesThrough = (v) => v.endsBefore?.state !== 'vorher';
 function endsTag(v) {
@@ -624,7 +628,7 @@ function renderNextRevier() {
   $('nextBody').innerHTML = `
     <div class="count num" data-rv="${v.revier.entryAt}">${t.big}<small>${t.unit}</small></div>
     <div class="at num">${t.line}</div>
-    <div class="ship"><b>${esc(v.name)}</b><span class="dir"><i>${d.i}</i>${d.t}</span> ${ptsBadge(v)}</div>
+    <div class="ship"><b>${esc(v.name)}</b>${starTag(v)}<span class="dir"><i>${d.i}</i>${d.t}</span> ${ptsBadge(v)}</div>
     <div class="sub" style="color:var(--muted);font-size:.78rem;margin-top:2px">${esc(ptsBasis(v))}</div>
     <div class="sub" style="color:var(--muted);font-size:.85rem;margin-top:2px">${esc(shipLine(v))}</div>
     ${distTiles(v)}
@@ -687,7 +691,7 @@ function renderTimelineRevier() {
     if (lane < 0) { lanes.push([]); lane = lanes.length - 1; }
     lanes[lane].push([left, right]);
     const col = lvlColor(ptsLevel(v.points.points));
-    ships += `<button class="tship${inside ? ' inside' : ''}" data-mmsi="${v.mmsi}" data-entry="${v.revier.entryAt}" style="left:${x}%;top:${10 + lane * 30}px" title="${esc(v.name)} · ${inside ? 'jetzt im Revier' : 'ab ' + fmtTime(v.revier.entryAt) + ' Uhr im Revier'} · ${v.points.points} Punkte · ~${fmtNum(v.wake.heights[0].h, 2)} m">${shipSvg(col)}<b style="color:${col}">${v.points.points}</b></button>`;
+    ships += `<button class="tship${inside ? ' inside' : ''}" data-mmsi="${v.mmsi}" data-entry="${v.revier.entryAt}" style="left:${x}%;top:${10 + lane * 30}px" title="${esc(v.name)}${v.star ? ' ★ (schon mal eine 10)' : ''} · ${inside ? 'jetzt im Revier' : 'ab ' + fmtTime(v.revier.entryAt) + ' Uhr im Revier'} · ${v.points.points} Punkte · ~${fmtNum(v.wake.heights[0].h, 2)} m">${shipSvg(col)}<b style="color:${col}">${v.star ? '<i class="tstar">★</i>' : ''}${v.points.points}</b></button>`;
   }
   html += ships;
   el.style.height = Math.max(132, 10 + lanes.length * 30 + 46) + 'px';
@@ -726,7 +730,7 @@ function renderListRevier() {
     const h = v.wake.heights;
     return `<div class="item ${openMmsi === v.mmsi ? 'open' : ''}" data-mmsi="${v.mmsi}">
       <div class="t num">${fmtTime(v.revier.entryAt)}<small data-rv3="${v.revier.entryAt}">${t.inside ? 'im Revier' : 'in ' + t.big + ' ' + t.unit}</small></div>
-      <div><div class="name">${esc(v.name)} <span class="dir"><i>${d.i}</i></span>${t.inside ? '<span class="tag">jetzt da</span>' : ''} ${endsTag(v)}</div>
+      <div><div class="name">${esc(v.name)}${starTag(v)} <span class="dir"><i>${d.i}</i></span>${t.inside ? '<span class="tag">jetzt da</span>' : ''} ${endsTag(v)}</div>
         <div class="sub">${esc(shipLine(v))}</div>
         <div class="sub num">Welle ${fmtNum(v.wake.heckSpeed_kmh)} km/h · bis ${fmtTime(v.revier.exitAt)} Uhr im Revier</div></div>
       <div class="w"><b class="num">${fmtNum(h[0].h, 2)} m</b>
@@ -755,7 +759,7 @@ function renderAll() {
     f.value = [...f.options].some((o) => o.value === cur) ? cur : '5';
     f.dataset.mode = 'r';
   }
-  $('tlHint').textContent = `nächste ${TL_HOURS} Stunden · Schiffe fahren nach rechts zum Revier · Zahl = Punkte`;
+  $('tlHint').textContent = `nächste ${TL_HOURS} Stunden · Schiffe fahren nach rechts zum Revier · Zahl = Punkte · ★ = hat von euch schon eine 10 bekommen`;
   const onlyUp = data.directions && data.directions.length === 1 && data.directions[0] === 'upstream';
   $('listTitle').textContent = 'Jetzt ins Wasser';
   renderTimelineRevier(); renderListRevier();
@@ -861,12 +865,12 @@ function rateCard(p) {
   const others = p.ratedN && (p.ratedN > 1 || !p.rating) ? ` · von euch: Ø ${p.ratedAvg} (${p.ratedN}×)` : '';
   if (p.rating && !editing.has(k)) {
     return `<div class="cand rated" data-mmsi="${p.mmsi}" data-passed="${p.passedAt}">
-      <div><b>${esc(p.name)}</b><div class="sub">${esc(passedLine(p))}${others}</div></div>
+      <div><b>${esc(p.name)}</b>${starTag(p)}<div class="sub">${esc(passedLine(p))}${others}</div></div>
       <div style="display:flex;align-items:center;gap:10px"><span class="myp" style="color:${lvlColor(ptsLevel(mine))}">${mine}/10</span><button type="button" data-edit="1">ändern</button></div>
     </div>`;
   }
   return `<div class="cand" data-mmsi="${p.mmsi}" data-passed="${p.passedAt}">
-    <div class="top"><div><b>${esc(p.name)}</b><div class="sub">${esc(passedLine(p))}${others}</div></div><div class="sub num">${avg}</div></div>
+    <div class="top"><div><b>${esc(p.name)}</b>${starTag(p)}<div class="sub">${esc(passedLine(p))}${others}</div></div><div class="sub num">${avg}</div></div>
     <div class="pts">${Array.from({ length: 11 }, (_, n) => `<button type="button" data-p="${n}" class="${mine === n ? 'cur' : ''}" style="color:${lvlColor(ptsLevel(n))}">${n}</button>`).join('')}</div>
     <div class="pts-legend"><span>0 = nichts</span><span>10 = perfekt</span></div>
   </div>`;
@@ -989,7 +993,7 @@ function renderToday() {
       const where = v.distanceKm > 1 ? `noch ${fmtNum(v.distanceKm, 0)} km · bei ${placeAt(v.revier.entryKm + v.distanceKm)}` : 'kurz vor dem Revier';
       return `<div class="tday ${best.includes(v.mmsi) && v.points.points >= 7 ? 'top' : ''}" style="${ridesThrough(v) ? '' : 'opacity:.55'}">
         <div class="t num">${inside ? 'jetzt' : 'ca. ' + fmtTime(v.revier.entryAt)}<small>${inside ? 'im Revier bis ' + fmtTime(v.revier.exitAt) : `in ${c.big} ${c.unit} · ±${v.etaPlusMinusMin} min`}</small></div>
-        <div><div class="name">${esc(v.name)}${best.includes(v.mmsi) && v.points.points >= 7 ? ' <span class="tag">Top heute</span>' : ''} ${endsTag(v)}</div>
+        <div><div class="name">${esc(v.name)}${starTag(v)}${best.includes(v.mmsi) && v.points.points >= 7 ? ' <span class="tag">Top heute</span>' : ''} ${endsTag(v)}</div>
           <div class="sub">${esc(shipLine(v))}</div>
           <div class="sub num">${inside ? 'gerade im Revier' : esc(where)} · jetzt ${fmtNum(v.sogKnots * 1.852)} km/h${v.stwSource?.n ? ` · im Revier üblich ${fmtNum(v.stwSource.typicalKnots * 1.852)} km/h durchs Wasser (${v.stwSource.n}×)` : ''}</div></div>
         <div class="w"><b class="num">${fmtNum(v.wake.heights[0].h, 2)} m</b><br>${ptsBadge(v, 'margin-top:4px;display:inline-block')}</div>
@@ -1034,7 +1038,7 @@ function renderTomorrow() {
   const opText = (o) => !o ? 'Fahrzeiten unbekannt' : `fährt ${o.mode === 24 ? 'rund um die Uhr' : o.mode === 18 ? 'bis 18 h am Tag' : 'nur tagsüber (bis 14 h)'}${o.hoursPerDay != null ? ` (~${fmtNum(o.hoursPerDay, 0)} h/Tag)` : ''}`;
   $('tmList').innerHTML = d.list.length ? d.list.map((v) => `<div class="tday">
       <div class="t num">ca. ${fmtTime(v.likely)}<small>${fmtTime(v.earliest)}–${fmtTime(v.latest)} Uhr</small></div>
-      <div><div class="name">${esc(v.name)} ${endsTag(v)}</div>
+      <div><div class="name">${esc(v.name)}${starTag(v)} ${endsTag(v)}</div>
         <div class="sub">${esc(shipLine(v))}</div>
         <div class="sub num">jetzt bei ${esc(placeAt(v.posKm))} · noch ${v.distanceKm} km · ${fmtNum(v.sogKmh)} km/h · ${esc(opText(v.operating))}</div></div>
       <div class="w"><b class="num">${v.height30_m != null ? fmtNum(v.height30_m, 2) + ' m' : '–'}</b><br>${ptsBadge(v, 'margin-top:4px;display:inline-block')}</div>
@@ -1134,7 +1138,7 @@ function renderMap() {
     const lvl = v ? ptsLevel(v.points.points) : 0;
     const color = v ? lvlColor(lvl) : '#4b6a70';
     const m = L.marker([p.lat, p.lon], { icon: shipIcon(color, p.cog, v ? 26 : 18), zIndexOffset: v ? 1000 : 0 });
-    m.bindTooltip(v ? `<b>${esc(v.name)}</b><br>Revier ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} · ${v.points.points}/10 · ~${fmtNum(v.wake.heights[0].h, 2)} m` : esc(p.name ?? 'MMSI ' + p.mmsi));
+    m.bindTooltip(v ? `<b>${esc(v.name)}</b>${v.star ? ' ★' : ''}<br>Revier ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} · ${v.points.points}/10 · ~${fmtNum(v.wake.heights[0].h, 2)} m` : esc(p.name ?? 'MMSI ' + p.mmsi));
     m.on('click', () => { if (v) { openMmsi = v.mmsi; renderListRevier(); document.querySelector(`.item[data-mmsi="${v.mmsi}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
     shipLayer.addLayer(m);
   }

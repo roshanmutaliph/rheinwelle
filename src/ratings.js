@@ -40,6 +40,11 @@ export class Ratings {
     this.storage?.write(this.key, { version: 1, entries: this.entries });
   }
 
+  /** Hat dieses Schiff schon einmal von jemandem eine 10 bekommen (egal wann)? */
+  starred(mmsi) {
+    return (this.byShip.get(String(mmsi)) ?? []).some((e) => e.points === 10);
+  }
+
   add(forecast, points, { ratedAt = new Date().toISOString(), extra = {} } = {}) {
     const p = Number(points);
     if (!Number.isInteger(p) || p < 0 || p > 10) throw new Error('Bitte 0 bis 10 Punkte vergeben.');
