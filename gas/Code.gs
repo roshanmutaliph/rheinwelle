@@ -79,8 +79,6 @@ async function sammeln() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) { console.log('Läuft schon.'); return 'Läuft schon.'; }
   try {
-    var updateInfo = '';
-    try { updateInfo = selbstAktualisieren(); } catch (err) { updateInfo = 'Update-Fehler: ' + err; }
     var anfahrtInfo = '';
     try { anfahrtInfo = await anfahrtSammeln_(); } catch (err) { anfahrtInfo = 'Anfahrt-Fehler: ' + err; }
     var sp = speicher_();
@@ -97,50 +95,13 @@ async function sammeln() {
     }
     sp.sichern();
     var info = 'Geprüft: ' + ergebnis.status.checked + ' von ' + ergebnis.status.total + ' Fahrtspuren, neu eingetragen: ' + ergebnis.newCount +
-      ', Pegel Köln: ' + ergebnis.gaugeCm + ' cm, ' + anfahrtInfo + (updateInfo ? ', ' + updateInfo : '') + (ergebnis.status.error ? ', Fehler: ' + ergebnis.status.error : '');
+      ', Pegel Köln: ' + ergebnis.gaugeCm + ' cm, ' + anfahrtInfo + (ergebnis.status.error ? ', Fehler: ' + ergebnis.status.error : '');
     console.log(info);
     PropertiesService.getScriptProperties().setProperty('letzterLauf', new Date().toISOString() + ' – ' + info);
     return info;
   } finally {
     lock.releaseLock();
   }
-}
-
-// ---------------- Selbst-Update von GitHub -------------------------------------------------------
-// Bei jedem Lauf schaut der Sammler nach, ob es auf GitHub eine neue Fassung gibt
-// (gas/Rheinwelle-komplett.gs im Projekt roshanmutaliph/rheinwelle). Wenn ja, spielt er sie über die
-// Apps-Script-Schnittstelle selbst ein und stellt auch die Web-App (Bewertungen, Anfahrt, Durchfahrten)
-// neu bereit. So braucht ein Update keinen eingeschalteten Rechner.
-var UPDATE_QUELLE = 'https://raw.githubusercontent.com/roshanmutaliph/rheinwelle/main/gas/Rheinwelle-komplett.gs';
-var WEBAPP_ID = 'AKfycbzW2MLVNapHJ0pUzYetk2GtNojaa2E7l693H_DQXjTIaYk_fUMLvrB2moFiyiz-dDbQ';
-
-function selbstAktualisieren() {
-  var props = PropertiesService.getScriptProperties();
-  var r = UrlFetchApp.fetch(UPDATE_QUELLE, { muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) return 'Update: GitHub nicht erreichbar (' + r.getResponseCode() + ')';
-  var code = r.getContentText();
-  var hash = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, code, Utilities.Charset.UTF_8));
-  if (props.getProperty('codeHash') === hash) return '';
-  // Sicherheitsnetz: nur eine vollständige Fassung einspielen, die das Selbst-Update selbst wieder enthält
-  if (code.length < 50000 || code.indexOf('function selbstAktualisieren') < 0 || code.indexOf('async function sammeln') < 0) return 'Update: neue Fassung unvollständig, übersprungen';
-  var id = ScriptApp.getScriptId();
-  var api = 'https://script.googleapis.com/v1/projects/' + id;
-  var auth = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
-  var call = function (method, url, body) {
-    var res = UrlFetchApp.fetch(url, { method: method, headers: auth, contentType: 'application/json', payload: body ? JSON.stringify(body) : undefined, muteHttpExceptions: true });
-    if (res.getResponseCode() >= 300) throw new Error(method.toUpperCase() + ' ' + url.replace(api, '') + ' → ' + res.getResponseCode() + ' ' + res.getContentText().slice(0, 200));
-    return JSON.parse(res.getContentText() || '{}');
-  };
-  var inhalt = call('get', api + '/content');
-  var files = inhalt.files.filter(function (f) { return f.type === 'JSON'; }); // appsscript.json behalten
-  var alt = inhalt.files.filter(function (f) { return f.type === 'SERVER_JS'; })[0];
-  files.push({ name: alt ? alt.name : 'Code', type: 'SERVER_JS', source: code });
-  call('put', api + '/content', { files: files });
-  var stand = new Date().toISOString().slice(0, 16).replace('T', ' ');
-  var version = call('post', api + '/versions', { description: 'Auto-Update ' + stand });
-  call('put', api + '/deployments/' + WEBAPP_ID, { deploymentConfig: { scriptId: id, versionNumber: version.versionNumber, manifestFileName: 'appsscript', description: 'Gemeinsame Bewertungen' } });
-  props.setProperty('codeHash', hash);
-  return 'Update eingespielt (Version ' + version.versionNumber + ')';
 }
 
 /** Einmal ausführen: Blatt anlegen, Zeitplan (alle 10 Minuten) setzen, ersten Durchgang starten. */
