@@ -106,6 +106,9 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
             passages.save();
             this.count = j.items.length; this.fetchedAt = Date.now(); this.error = null;
           }
+          // gemeinsame Rangliste für die Punkte (Kennzahlen der letzten 14 Tage aus dem Sammler)
+          const k = await (await fetch(`${this.url}?action=skala&t=${Math.floor(Date.now() / 600000)}`)).json();
+          if (k?.ok && Array.isArray(k.samples)) { scale.merge(k.samples.map(([mmsi, t, s]) => ({ mmsi, t, s }))); scale.save(); }
         } catch (e) { this.error = String(e.message ?? e); } finally { this.loading = null; }
       })();
       return this.loading;

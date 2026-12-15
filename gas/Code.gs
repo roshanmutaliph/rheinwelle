@@ -350,6 +350,11 @@ function doGet(e) {
     if (txt.length < 95000) cd.put('durchfahrten', txt, 300);
     return ContentService.createTextOutput(txt).setMimeType(ContentService.MimeType.JSON);
   }
+  if (action === 'skala') {
+    // Kennzahlen aller Schiffe der letzten 14 Tage: gemeinsame Rangliste für die Punkte
+    var smp = ((speicher_().read('punkteskala') || {}).samples || []).map(function (x) { return [x.mmsi, x.t, Math.round(x.s * 1000) / 1000]; });
+    return json_({ ok: true, samples: smp });
+  }
   if (action === 'anfahrt') {
     var c = CacheService.getScriptCache();
     var treffer = c.get('anfahrt');
