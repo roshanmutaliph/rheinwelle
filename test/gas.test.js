@@ -9,7 +9,7 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const config = JSON.parse(readFileSync(ROOT + 'config.json', 'utf8'));
 const riverData = JSON.parse(readFileSync(ROOT + 'data/rhein.json', 'utf8'));
 
-test('Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle', { skip: !existsSync(ROOT + 'gas/Rheinwelle.gs') }, async () => {
+for (const mode of ['direkt', 'starter']) test(`Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle (${mode})`, { skip: !existsSync(ROOT + 'gas/Rheinwelle.gs') }, async () => {
   const river = new River(riverData.coordinates, config.river.kmAnchor);
   const now = Date.now();
   // Bergfahrer: fährt km 700 → 688 (stromauf), passiert das Revier vor ~3 h
@@ -27,6 +27,7 @@ test('Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle', { ski
   const resp = (code, obj) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(obj) });
   const UrlFetchApp = { fetch: (url) => {
     calls.push(url);
+    if (url.includes('raw.githubusercontent.com')) return { getResponseCode: () => 200, getContentText: () => readFileSync(ROOT + 'gas/Rheinwelle-komplett.gs', 'utf8') };
     if (url.includes('/v1/vessels?')) return resp(200, vessels);
     if (url.includes('/track')) return resp(200, { geometry: { type: 'LineString', coordinates: coords }, properties: { times, sog } });
     if (url.includes('/W/measurements')) return resp(200, [{ timestamp: new Date(now - 3 * 3600000).toISOString(), value: 150 }]);
@@ -40,6 +41,8 @@ test('Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle', { ski
     return resp(404, {});
   } };
   const rows = []; let file = '{}'; const triggers = [];
+  const props = {}; const cacheStore = {}; let codeText = '';
+  const codeFile = { getId: () => 'code', getBlob: () => ({ getDataAsString: () => codeText }), setContent: (s) => { codeText = s; } };
   const bwRows = [['ID']];
   const bwSheet = { getLastRow: () => bwRows.length, getRange: () => ({ getValues: () => [[]], setValues() {} }) };
   const sheet = {
@@ -53,17 +56,22 @@ test('Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle', { ski
   };
   const ctx = vm.createContext({
     console: { log() {}, warn() {} }, UrlFetchApp,
-    CacheService: { getScriptCache: () => ({ get: () => null, put() {}, remove() {} }) },
+    CacheService: { getScriptCache: () => ({ get: () => null, put() {}, remove() {}, removeAll() {}, getAll: (keys) => Object.fromEntries(keys.filter((k) => k in cacheStore).map((k) => [k, cacheStore[k]])), putAll: (o) => Object.assign(cacheStore, o) }) },
     Utilities: { sleep() {} },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (text) => ({ text, setMimeType() { return this; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
-    PropertiesService: { getScriptProperties: () => ({ setProperty() {} }) },
+    PropertiesService: { getScriptProperties: () => ({ setProperty: (k, v) => { props[k] = v; }, getProperty: (k) => props[k] ?? null }) },
     SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'x', getSheetByName: (n) => (n === 'Durchfahrten' ? sheet : n === 'Bewertungen' ? bwSheet : n === 'Anfahrt' && afRows.length ? afSheet : null), insertSheet: (n) => (n === 'Anfahrt' ? afSheet : sheet), getSheets: () => [sheet], deleteSheet() {} }) },
-    DriveApp: { getFileById: () => ({ getParents: () => ({ hasNext: () => false }), moveTo() {} }), getRootFolder: () => ({ getId: () => 'root', getFilesByName: () => ({ hasNext: () => true, next: () => fileObj }), getFoldersByName: () => ({ hasNext: () => false }), createFolder: () => ({}) }) },
+    DriveApp: { getFileById: (id) => (id === 'code' ? codeFile : { getParents: () => ({ hasNext: () => false }), moveTo() {} }), getRootFolder: () => ({ getId: () => 'root', getFilesByName: (n) => ({ hasNext: () => true, next: () => (n === 'rheinwelle-code.js' ? codeFile : fileObj) }), getFoldersByName: () => ({ hasNext: () => false }), createFolder: () => ({}) }) },
     ScriptApp: { getProjectTriggers: () => triggers, deleteTrigger() {}, newTrigger: (fn) => ({ timeBased: () => ({ everyHours: (h) => ({ create: () => triggers.push({ fn, h, getHandlerFunction: () => fn }) }), everyMinutes: (m) => ({ create: () => triggers.push({ fn, m, getHandlerFunction: () => fn }) }) }) }) },
   });
   const fileObj = { getBlob: () => ({ getDataAsString: () => file }), setContent: (s) => { file = s; } };
-  vm.runInContext(readFileSync(ROOT + 'gas/Rheinwelle.gs', 'utf8'), ctx);
-  vm.runInContext(readFileSync(ROOT + 'gas/Code.gs', 'utf8'), ctx);
+  if (mode === 'starter') {
+    vm.runInContext(readFileSync(ROOT + 'gas/Starter.gs', 'utf8'), ctx);
+  } else {
+    vm.runInContext(readFileSync(ROOT + 'gas/Rheinwelle.gs', 'utf8'), ctx);
+    vm.runInContext(readFileSync(ROOT + 'gas/Code.gs', 'utf8'), ctx);
+  }
   const info = await vm.runInContext('einrichten()', ctx);
   assert.match(info, /neu eingetragen: 1/);
   assert.equal(rows.length, 2); // Kopfzeile + Testschiff
@@ -83,4 +91,10 @@ test('Apps-Script-Sammler schreibt Bergfahrer mit Punkten in die Tabelle', { ski
   assert.equal(rows.length, 2);
   assert.ok(JSON.parse(file).punkteskala, 'Punkteskala wird gespeichert');
   assert.equal(afRows[0]?.[4], 'Rhein-km', 'Blatt „Anfahrt“ mit Kopfzeile');
+  if (mode === 'starter') {
+    assert.ok(codeText.length > 50000, 'Code-Kopie in Drive');
+    // Web-App läuft aus dem Zwischenspeicher
+    const out = vm.runInContext("doGet({ parameter: { action: 'anfahrt' } })", ctx);
+    assert.equal(JSON.parse(out.text).ok, true, 'doGet antwortet');
+  }
 });
