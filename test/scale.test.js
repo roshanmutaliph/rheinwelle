@@ -25,14 +25,26 @@ test('9 und 10 nur für die 3 besten Schiffe des Tages', () => {
   const sc = new PointScale();
   const t = Date.now();
   // 10 sehr gute Schiffe an einem Tag
+  for (let i = 0; i < 60; i++) sc.add('n' + i, 0.2 + (i % 10) * 0.02, t - 3 * 86400000 + i); // normale Schiffe an anderen Tagen
   const scores = [0.70, 0.68, 0.66, 0.64, 0.62, 0.60, 0.58, 0.56, 0.55, 0.54];
   scores.forEach((s, i) => sc.add(String(i), s, t));
   const pts = scores.map((s, i) => sc.points(s, t, String(i)));
   assert.equal(pts[0], 10);
-  assert.deepEqual(pts.slice(1, 3), [9, 9]);
+  assert.equal(pts[1], 9);
+  assert.ok(pts.slice(1, 3).every((p) => p >= 8 && p <= 9), String(pts));
   assert.ok(pts.slice(3).every((p) => p <= 8), String(pts));
   // anderer Tag: eigene Rangliste
   assert.equal(sc.points(0.75, t - 2 * 86400000, 'x'), 10);
+});
+
+test('10 bleibt besonders: bestes Schiff eines mittelmäßigen Tages bekommt keine 10', () => {
+  const sc = new PointScale();
+  const t = Date.now();
+  for (let i = 0; i < 200; i++) sc.add('a' + i, 0.1 + (i / 200) * 0.6, t - 5 * 86400000 + i * 1000); // 14-Tage-Rangliste
+  sc.add('heute1', 0.4, t);
+  sc.add('heute2', 0.45, t);
+  assert.ok(sc.points(0.5, t, 'x') <= 8, 'bestes des Tages, aber nur ~ Top 30 % → höchstens 8');
+  assert.ok(sc.points(0.75, t, 'y') === 10, 'wirklich außergewöhnlich → 10');
 });
 
 test('Ohne eigene Daten gilt die Startverteilung', () => {
