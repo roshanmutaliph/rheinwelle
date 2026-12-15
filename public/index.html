@@ -301,6 +301,7 @@
   /* Abstand zwischen Zeitslot, „Schiffe Heute“, „Schiffe Morgen“ und den Karten */
   #slotMain { margin: 4px 0 20px !important; }
   #ctaToday, #ctaTomorrow { margin: 0 0 20px !important; }
+  .listlead { margin: -4px 0 12px; color: var(--muted); font-size: .95rem; }
 </style>
 </head>
 <body>
@@ -339,7 +340,8 @@
   </section>
 
   <section>
-    <h2><span id="listTitle" style="color:inherit;font-size:inherit;font-weight:inherit">Anrollende Schiffe</span> <span id="listMeta"></span></h2>
+    <h2><span id="listTitle" style="color:inherit;font-size:inherit;font-weight:inherit">Jetzt ins Wasser</span> <span id="listMeta"></span></h2>
+    <p class="listlead">Diese Schiffe erwarten dich in den nächsten 90 Minuten im Revier.</p>
     <div class="controls" style="margin:0 0 10px">
       <select id="filter">
         <option value="0">alle Wellen</option>
@@ -703,7 +705,7 @@ function renderListRevier() {
   const all = data.revierVessels;
   const items = all.filter((v) => v.points.points >= min);
   $('listMeta').textContent = `${items.length} von ${all.length} Schiffen`;
-  if (!items.length) { $('list').innerHTML = `<div class="empty">${all.length ? 'Keine Welle über dieser Schwelle in den nächsten 90 Minuten.' : 'Noch keine Schiffe in Richtung Revier.'}</div>`; return; }
+  if (!items.length) { $('list').innerHTML = `<div class="empty">${all.length ? 'Keine Welle über dieser Schwelle in den nächsten 90 Minuten.' : 'In den nächsten 90 Minuten kommt kein Bergfahrer. Schau in den Zeitstrahl oder bei „Schiffe Heute“.'}</div>`; return; }
   $('list').innerHTML = items.map((v) => {
     const t = revierTime(v);
     const d = dirLabel(v.direction);
@@ -741,7 +743,7 @@ function renderAll() {
   }
   $('tlHint').textContent = `nächste ${TL_HOURS} Stunden · Schiffe fahren nach rechts zum Revier · Zahl = Punkte`;
   const onlyUp = data.directions && data.directions.length === 1 && data.directions[0] === 'upstream';
-  $('listTitle').textContent = 'Schiffe durchs Revier' + (onlyUp ? ' · nur Bergfahrer' : '');
+  $('listTitle').textContent = 'Jetzt ins Wasser';
   renderTimelineRevier(); renderListRevier();
   renderLog();
 }
