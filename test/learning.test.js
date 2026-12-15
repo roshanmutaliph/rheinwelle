@@ -69,3 +69,15 @@ test('Gemeinsame Bewertungen: hochladen, Bewertungen der anderen übernehmen', a
     globalThis.fetch = realFetch;
   }
 });
+
+import { Ratings as RatingsStar } from '../src/ratings.js';
+test('★ für Schiffe, die von jemandem schon eine 10 bekommen haben', () => {
+  const r = new RatingsStar({ storage: null });
+  r.setAll([
+    { id: 'a', mmsi: '211000001', points: 10, passedAt: '2026-09-01T10:00:00Z', ratedAt: '2026-09-01T11:00:00Z', category: 'Güterschiff' },
+    { id: 'b', mmsi: '211000002', points: 9, passedAt: '2026-12-01T10:00:00Z', ratedAt: '2026-12-01T11:00:00Z', category: 'Güterschiff' },
+  ]);
+  assert.equal(r.starred('211000001'), true);
+  assert.equal(r.starred('211000002'), false);
+  assert.equal(r.starred('999'), false);
+});

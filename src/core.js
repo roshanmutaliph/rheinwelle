@@ -306,6 +306,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       r.wake.modelPointsRaw = scale.points(r.wake.rawScore, now, r.mmsi);
       r.wake.modelPoints = learnedPoints(r.wake.modelPointsRaw, forecastSituation(r, Date.parse(r.revier?.entryAt ?? now) || now));
       r.points = ratings.expected(r, r.wake.modelPoints);
+      r.star = ratings.starred(r.mmsi);
       // Unsicherheit der Ankunftszeit wächst mit der Strecke
       r.etaPlusMinusMin = Math.max(2, Math.round(((entry - now) / 60000) * (config.model.etaUncertaintyFraction ?? 0.08) * 1.5));
       r.distanceKm = Math.max(0, Number(((r.position?.km ?? v.position?.km ?? 0) - (profiles.revier?.bisKm ?? 0)).toFixed(1)));
@@ -466,7 +467,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
         dest: c.dest, endsBefore: c.ends, posKm: Number(c.pos.km.toFixed(1)), distanceKm: Math.round(distKm), sogKmh: Number(c.sogKmh.toFixed(1)),
         operating: op, typicalStwKmh: known?.stwKnots != null ? Number((known.stwKnots * KMH).toFixed(1)) : null,
         earliest: new Date(win.earliest).toISOString(), latest: new Date(win.latest).toISOString(), likely: new Date(win.likely).toISOString(),
-        height30_m: est.height30_m, waveSpeed_kmh: est.waveSpeed_kmh, points,
+        height30_m: est.height30_m, waveSpeed_kmh: est.waveSpeed_kmh, points, star: ratings.starred(c.v.mmsi),
       });
     }
     list.sort((a, b) => Date.parse(a.likely) - Date.parse(b.likely));
@@ -510,6 +511,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       r.wake.modelPointsRaw = scale.points(r.wake.rawScore, now, r.mmsi);
       r.wake.modelPoints = learnedPoints(r.wake.modelPointsRaw, forecastSituation(r, Date.parse(r.revier?.entryAt ?? now) || now));
       r.points = ratings.expected(r, r.wake.modelPoints);
+      r.star = ratings.starred(r.mmsi);
     }
     for (const r of upcoming) lastForecast.set(r.mmsi, { ...r, gaugeCm: g.gaugeCm });
     const w = wind.at(now);
@@ -572,7 +574,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const t = Date.parse(p.passedAt);
     const same = ratings.entries.filter((e) => e.mmsi === p.mmsi && e.passedAt && Math.abs(Date.parse(e.passedAt) - t) < 3 * 3600000);
     const avg = same.length ? Math.round(same.reduce((s, e) => s + e.points, 0) / same.length) : null;
-    return { ...p, modelPoints, modelPointsRaw, rating: r ? { id: r.id, points: r.points } : null, ratedAvg: avg, ratedN: same.length, expected };
+    return { ...p, modelPoints, modelPointsRaw, rating: r ? { id: r.id, points: r.points } : null, ratedAvg: avg, ratedN: same.length, expected, star: ratings.starred(p.mmsi) };
   }
 
   /** Vorbeifahrten der letzten Stunden, mit eurer Bewertung (falls schon bewertet). */
