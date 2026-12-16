@@ -138,7 +138,7 @@ export class Passages {
         const known = new Set(this.items.filter((p) => p.source === 'live').map((p) => p.mmsi));
         const candidates = (j.features ?? [])
           .map((f) => ({ ...f.properties, lat: f.geometry?.coordinates?.[1], lon: f.geometry?.coordinates?.[0] }))
-          .filter((v) => v.mmsi && (v.length ?? 0) >= 40 && (v.length ?? 0) < 400)
+          .filter((v) => v.mmsi && (v.length == null || (v.length >= 40 && v.length < 400))) // ohne Längenangabe trotzdem prüfen
           .filter((v) => !known.has(String(v.mmsi)))
           .filter((v) => !this.checked[v.mmsi] || now - this.checked[v.mmsi] > RECHECK_MS)
           // näher an Köln zuerst: die kamen am ehesten kürzlich vorbei
@@ -191,6 +191,8 @@ export class Passages {
     let inside = pts.filter((p) => p.km >= this.revier.vonKm - 0.3 && p.km <= this.revier.bisKm + 0.3 && Number.isFinite(p.t));
     // Kein Spurpunkt im Revier (AIS-Lücke)? Dann Durchfahrt aus dem Punkt davor und danach errechnen.
     if (!inside.length) inside = crossingFromGap(pts, this.revier);
+    // Schiff taucht erst kurz hinter dem Revier im AIS auf (z. B. aus dem Niehler Hafen, Meldelücke)?
+    if (!inside.length) inside = edgeFromTrack(pts, this.revier);
     if (!inside.length) return null;
     inside.sort((x, y) => x.t - y.t);
     const first = inside[0], last = inside[inside.length - 1];
@@ -262,6 +264,36 @@ export function crossingFromGap(pts, revier) {
     return [e1, e2];
   }
   return [];
+}
+
+/**
+ * Erste Meldung liegt höchstens 1,5 km hinter dem Revier und das Schiff fährt vom Revier weg:
+ * Durchfahrt zurückrechnen (Tempo aus den Meldungen). Davor darf es keine Meldung auf der
+ * anderen Seite geben – sonst hätte crossingFromGap() schon gegriffen.
+ */
+export function edgeFromTrack(pts, revier, maxKm = 1.5) {
+  const ok = pts.filter((p) => Number.isFinite(p.t) && Number.isFinite(p.km)).sort((x, y) => x.t - y.t);
+  if (!ok.length) return [];
+  const a = ok[0];
+  const b = ok.find((p) => p.t - a.t >= 60000 && Math.abs(p.km - a.km) > 0.05);
+  let kmh = Number.isFinite(a.sog) && a.sog > 1.5 ? a.sog * 1.852 : null;
+  let up = null;
+  if (b) {
+    up = b.km < a.km;
+    const v = Math.abs(b.km - a.km) / ((b.t - a.t) / 3600000);
+    if (v > 2 && v < 40) kmh = kmh ?? v;
+  }
+  if (up == null || !kmh) return [];
+  // bergauf: Schiff muss oberhalb des Reviers liegen (km < vonKm), talab unterhalb (km > bisKm)
+  const dist = up ? revier.vonKm - a.km : a.km - revier.bisKm;
+  if (dist < -0.3 || dist > maxKm) return [];
+  const sogKn = kmh / 1.852;
+  const exitT = a.t - (Math.max(0, dist) / kmh) * 3600000;
+  const entryT = exitT - ((revier.bisKm - revier.vonKm) / kmh) * 3600000;
+  return [
+    { km: up ? revier.bisKm : revier.vonKm, t: Math.round(entryT), sog: sogKn, interpolated: true },
+    { km: up ? revier.vonKm : revier.bisKm, t: Math.round(exitT), sog: sogKn, interpolated: true },
+  ];
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
