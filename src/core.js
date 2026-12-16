@@ -235,7 +235,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return p;
   }
 
-  // ---------------- Schiffe heute: alle Bergfahrer, die bis Sonnenuntergang ins Revier kommen.
+  // ---------------- Schiffe heute: alle Bergfahrer, die bis Mitternacht ins Revier kommen (auch im Dunkeln).
   // Dafür ein größerer Ausschnitt flussab bis Duisburg-Süd (so weit reicht die Flussachse),
   // per Abruf alle paar Minuten – nicht über den Live-Stream.
   const FAR_BBOX = [50.93, 6.6, 51.34, 7.06];
@@ -264,7 +264,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     return far.loading;
   }
   /**
-   * Zeitslot des Tages: das Zeitfenster (höchstens 2 Stunden) bis Sonnenuntergang,
+   * Zeitslot des Tages: das Zeitfenster (höchstens 2 Stunden) bis Mitternacht,
    * in dem die meisten gut bewerteten Schiffe ins Revier kommen.
    * „Gut“ = ab 7 Punkten; gibt es keins, ab 5 Punkten.
    */
@@ -349,12 +349,18 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
   function todayList(now = Date.now()) {
     const sun = sunTimes(new Date(now), config.spot.lat, config.spot.lon);
     const sunset = sun.sunset?.getTime() ?? now;
-    const list = upcomingUntil(now, sunset);
+    const sunrise = sun.sunrise?.getTime() ?? now;
+    // „Heute“ = bis Mitternacht (Ortszeit), auch im Dunkeln
+    const local = new Date(new Date(now).toLocaleString('en-US', { timeZone: 'Europe/Berlin' }));
+    const untilMidnight = (24 * 3600 - (local.getHours() * 3600 + local.getMinutes() * 60 + local.getSeconds())) * 1000;
+    const list = upcomingUntil(now, now + untilMidnight);
+    for (const v of list) { const t = Date.parse(v.revier.entryAt); v.dark = t > sunset || t < sunrise; }
     return {
       generatedAt: new Date(now).toISOString(),
       sunrise: sun.sunrise?.toISOString() ?? null,
       sunset: sun.sunset?.toISOString() ?? null,
-      afterSunset: now > sunset,
+      afterSunset: false,
+      untilAt: new Date(now + untilMidnight).toISOString(),
       coverageKm,
       fetchedAt: far.fetchedAt ? new Date(far.fetchedAt).toISOString() : null,
       error: far.error,

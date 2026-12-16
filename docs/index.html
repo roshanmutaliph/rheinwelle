@@ -335,7 +335,7 @@
 
 
   <a href="#heute" class="slot none" id="slotMain"><div><div class="k">⏱ Zeitslot des Tages</div><div class="sub">wird berechnet …</div></div></a>
-  <a href="#heute" class="cta today" id="ctaToday">🚢 Schiffe Heute<small>Alle Bergfahrer, die bis Sonnenuntergang ins Revier kommen</small></a>
+  <a href="#heute" class="cta today" id="ctaToday">🚢 Schiffe Heute<small>Alle Bergfahrer, die heute noch ins Revier kommen – auch im Dunkeln</small></a>
   <a href="#morgen" class="cta today" id="ctaTomorrow" style="background:linear-gradient(135deg,#f2c46d,#d9a441);margin-top:-8px">🌅 Schiffe Morgen<small>Schon unterwegs zwischen Krefeld und Rotterdam · typischer Tag</small></a>
 
   <section>
@@ -454,7 +454,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.19.1"></script>
+<script src="app.js?v=3.19.2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -954,7 +954,7 @@ function slotHtml(d) {
   if (!d) return { none: true, html: `<div><div class="k">⏱ Zeitslot des Tages</div><div class="sub">wird berechnet …</div></div>` };
   if (d.afterSunset) return { none: true, html: `<div><div class="k">⏱ Zeitslot des Tages</div><div class="sub">Für heute vorbei – Sonnenuntergang war um ${fmtTime(d.sunset)} Uhr.</div></div>` };
   const s = d.slot;
-  if (!s) return { none: true, html: `<div><div class="k">⏱ Zeitslot des Tages</div><div class="sub">Bis Sonnenuntergang (${fmtTime(d.sunset)} Uhr) ist kein Schiff mit guter Welle in Sicht.</div></div>` };
+  if (!s) return { none: true, html: `<div><div class="k">⏱ Zeitslot des Tages</div><div class="sub">Bis Mitternacht ist kein Schiff mit guter Welle in Sicht.</div></div>` };
   const now = Date.now(), from = Date.parse(s.from);
   const names = s.good.map((g) => `${esc(g.name)} <span class="num">(${g.points})</span>`).join(', ');
   const dur = Math.round((Date.parse(s.to) - from) / 60000);
@@ -981,7 +981,7 @@ async function loadSlot() {
   slotTimer = setTimeout(loadSlot, 5 * 60000);
 }
 
-// ---------------- Schiffe heute (bis Sonnenuntergang)
+// ---------------- Schiffe heute (bis Mitternacht, auch im Dunkeln)
 let todayData = null, todayTimer = null;
 const PLACES = [[700, 'Köln-Merkenich'], [708, 'Leverkusen'], [718, 'Monheim'], [725, 'Dormagen'], [735, 'Düsseldorf-Benrath'], [752, 'Düsseldorf'], [760, 'Düsseldorf-Kaiserswerth'], [772, 'Krefeld-Uerdingen'], [792, 'Duisburg'], [806, 'Walsum'], [832, 'Wesel'], [858, 'Emmerich'], [870, 'Lobith (Grenze)'], [897, 'Nijmegen'], [930, 'Tiel'], [962, 'Gorinchem'], [986, 'Dordrecht'], [99999, 'Rotterdam']];
 const placeAt = (km) => (PLACES.find(([k]) => km < k) ?? PLACES[PLACES.length - 1])[1];
@@ -998,7 +998,7 @@ function renderToday() {
   if (d.afterSunset) {
     $('todayList').innerHTML = `<div class="empty" style="padding:16px">Die Sonne ist um ${sunset} Uhr untergegangen. Morgen früh geht's hier weiter.</div>`;
   } else if (!items.length) {
-    $('todayList').innerHTML = `<div class="empty" style="padding:16px">${d.list.length ? 'Kein Schiff über dieser Schwelle bis Sonnenuntergang.' : d.error ? 'Schiffsdaten gerade nicht abrufbar: ' + esc(d.error) : 'Bis Sonnenuntergang ist kein Bergfahrer in Sicht.'}</div>`;
+    $('todayList').innerHTML = `<div class="empty" style="padding:16px">${d.list.length ? 'Kein Schiff über dieser Schwelle bis Mitternacht.' : d.error ? 'Schiffsdaten gerade nicht abrufbar: ' + esc(d.error) : 'Bis Sonnenuntergang ist kein Bergfahrer in Sicht.'}</div>`;
   } else {
     $('todayList').innerHTML = items.map((v) => {
       const inside = Date.parse(v.revier.entryAt) <= Date.now() + 15000;
@@ -1006,7 +1006,7 @@ function renderToday() {
       const where = v.distanceKm > 1 ? `noch ${fmtNum(v.distanceKm, 0)} km · bei ${placeAt(v.revier.entryKm + v.distanceKm)}` : 'kurz vor dem Revier';
       return `<div class="tday ${best.includes(v.mmsi) && v.points.points >= 7 ? 'top' : ''}" style="${ridesThrough(v) ? '' : 'opacity:.55'}">
         <div class="t num">${inside ? 'jetzt' : 'ca. ' + fmtTime(v.revier.entryAt)}<small>${inside ? 'im Revier bis ' + fmtTime(v.revier.exitAt) : `in ${c.big} ${c.unit} · ±${v.etaPlusMinusMin} min`}</small></div>
-        <div><div class="name">${esc(v.name)}${starTag(v)}${best.includes(v.mmsi) && v.points.points >= 7 ? ' <span class="tag">Top heute</span>' : ''} ${endsTag(v)}</div>
+        <div><div class="name">${esc(v.name)}${starTag(v)}${best.includes(v.mmsi) && v.points.points >= 7 ? ' <span class="tag">Top heute</span>' : ''}${v.dark ? ' <span class="tag" title="nach Sonnenuntergang">🌙 dunkel</span>' : ''} ${endsTag(v)}</div>
           <div class="sub">${esc(shipLine(v))}</div>
           <div class="sub num">${inside ? 'gerade im Revier' : esc(where)} · jetzt ${fmtNum(v.sogKnots * 1.852)} km/h${v.stwSource?.n ? ` · im Revier üblich ${fmtNum(v.stwSource.typicalKnots * 1.852)} km/h durchs Wasser (${v.stwSource.n}×)` : ''}</div></div>
         <div class="w"><b class="num">${hText(v, v.wake.heights[0].h)}</b><br>${ptsBadge(v, 'margin-top:4px;display:inline-block')}</div>

@@ -47,7 +47,7 @@ test('Schiffe heute: Bergfahrer bei Düsseldorf kommt vor Sonnenuntergang, Talfa
     assert.ok(v.points.points >= 0 && v.points.points <= 10);
     assert.ok(v.distanceKm > 30 && v.distanceKm < 40, String(v.distanceKm));
     // nach Sonnenuntergang
-    assert.equal(core.todayList(Date.parse('2026-12-13T17:00:00Z')).afterSunset, true);
+    assert.equal(core.todayList(Date.parse('2026-12-13T17:00:00Z')).afterSunset, false); // Liste läuft bis Mitternacht weiter
   } finally {
     globalThis.fetch = realFetch;
   }
