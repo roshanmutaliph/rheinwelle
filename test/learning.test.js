@@ -81,3 +81,12 @@ test('★ für Schiffe, die von jemandem schon eine 10 bekommen haben', () => {
   assert.equal(r.starred('211000002'), false);
   assert.equal(r.starred('999'), false);
 });
+
+test('Zu wenig Daten: eure Bewertung gilt, höchstens ±1 je nach Tiefgang und Tempo', () => {
+  const r = new RatingsStar({ storage: null });
+  r.setAll([{ id: 'x', mmsi: '211741770', points: 9, draught: 1.4, sogKnots: 5.2, passedAt: '2026-12-16T09:31:00Z', ratedAt: '2026-12-16T10:00:00Z', category: 'Güterschiff' }]);
+  assert.equal(r.foilerBased('211741770', { draught: 1.4, sogKnots: 5.2 }).points, 9);
+  assert.equal(r.foilerBased('211741770', { draught: 2.6, sogKnots: 8 }).points, 10); // viel schneller + tiefer → höchstens +1
+  assert.equal(r.foilerBased('211741770', { draught: 0.8, sogKnots: 3 }).points, 8); // höchstens −1
+  assert.equal(r.foilerBased('999', {}), null);
+});

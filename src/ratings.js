@@ -40,6 +40,30 @@ export class Ratings {
     this.storage?.write(this.key, { version: 1, entries: this.entries });
   }
 
+  /**
+   * Für Schiffe, die die App nicht berechnen kann (zu wenig Daten): eure Bewertung gilt,
+   * höchstens ±1 Punkt angepasst – mehr Tiefgang oder schneller → etwas besser, weniger → etwas schlechter.
+   * @param cur { draught, sogKnots } der jetzigen Fahrt
+   */
+  foilerBased(mmsi, cur = {}) {
+    const xs = this.entries.filter((e) => e.mmsi === String(mmsi));
+    if (!xs.length) return null;
+    const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+    const avg = mean(xs.map((e) => e.points));
+    const ds = xs.map((e) => e.draught).filter(Number.isFinite);
+    const ss = xs.map((e) => e.sogKnots ?? e.stwKnots).filter(Number.isFinite);
+    let adj = 0;
+    if (Number.isFinite(cur.draught) && ds.length) adj += (cur.draught - mean(ds)) * 1.0; // +0,5 Punkte je 0,5 m mehr Tiefgang
+    if (Number.isFinite(cur.sogKnots) && ss.length) adj += (cur.sogKnots - mean(ss)) * 0.5; // +0,5 Punkte je Knoten schneller
+    adj = Math.max(-1, Math.min(1, adj));
+    const value = Math.max(0, Math.min(10, avg + adj));
+    return {
+      points: Math.round(value), exact: Number(value.toFixed(1)), basis: 'dieses Schiff', foiler: true,
+      shipAvg: Number(avg.toFixed(1)), shipN: xs.length, adjust: Number(adj.toFixed(1)),
+      categoryAvg: null, categoryN: 0, shipWeight: xs.length,
+    };
+  }
+
   /** Hat dieses Schiff schon einmal von jemandem eine 10 bekommen (egal wann)? */
   starred(mmsi) {
     return (this.byShip.get(String(mmsi)) ?? []).some((e) => e.points === 10);

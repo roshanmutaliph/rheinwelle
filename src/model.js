@@ -94,7 +94,8 @@ export function classify(vessel, m, memory = null) {
   let group = 'Güterschiff';
   // Flusskreuzfahrtschiffe melden oft AIS-Typ 90 („sonstige“) – an bekannten Reedereinamen erkennen
   const cruiseName = /^(VIKING|A-ROSA|AMA[A-Z]*|NICKO|AVALON|SCENIC|EMERALD|EXCELLENCE|SWISS|DCS|RIVIERA|CROISI)\b/i.test(vessel.name ?? '');
-  if ((L != null && L < 25) || type === 36 || type === 37) group = 'Kleinfahrzeug';
+  // Sportboote (Typ 36/37) und sehr kurze Boote; kurze Arbeitsschiffe mit Tiefgang bleiben Verdränger
+  if ((L != null && L < 15) || type === 36 || type === 37) group = 'Kleinfahrzeug';
   else if (type === 31 || type === 32 || (L != null && L >= m.convoyMinLength_m) || (B != null && B >= 17)) group = 'Schubverband';
   else if ((type != null && type >= 60 && type <= 69) || cruiseName) group = 'Fahrgastschiff';
   else if (type != null && type >= 80 && type <= 89) group = 'Tankschiff';
