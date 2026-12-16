@@ -73,3 +73,16 @@ test('Bewerten-Liste übernimmt die Durchfahrten aus der Datenbank', async () =>
     globalThis.fetch = realFetch;
   }
 });
+
+import { edgeFromTrack } from '../src/passages.js';
+test('Schiff taucht erst kurz hinter dem Revier auf (BUNKER SERVICE 15, 16.12.)', () => {
+  const revier = { vonKm: 693.0, bisKm: 695.8 };
+  const t1 = Date.parse('2026-12-16T09:31:00Z'), t2 = Date.parse('2026-12-16T09:35:00Z');
+  const r = edgeFromTrack([{ km: 692.6, t: t1, sog: 5.3 }, { km: 691.9, t: t2, sog: 5.0 }], revier);
+  assert.equal(r.length, 2);
+  assert.ok(r[1].t < t1 && r[0].t < r[1].t, 'Durchfahrt vor der ersten Meldung');
+  // zu weit weg (z. B. schon in Köln-Deutz) → nichts erfinden
+  assert.equal(edgeFromTrack([{ km: 689, t: t1, sog: 5 }, { km: 688.4, t: t2, sog: 5 }], revier).length, 0);
+  // fährt aufs Revier zu (noch nicht da) → keine Durchfahrt
+  assert.equal(edgeFromTrack([{ km: 697.5, t: t1, sog: 5 }, { km: 696.9, t: t2, sog: 5 }], revier).length, 0);
+});
