@@ -86,3 +86,16 @@ test('Schiff taucht erst kurz hinter dem Revier auf (BUNKER SERVICE 15, 16.12.)'
   // fährt aufs Revier zu (noch nicht da) → keine Durchfahrt
   assert.equal(edgeFromTrack([{ km: 697.5, t: t1, sog: 5 }, { km: 696.9, t: t2, sog: 5 }], revier).length, 0);
 });
+
+import { nearFromTrack } from '../src/passages.js';
+test('Nur einzelne Meldungen nahe dem Revier → als „grob bekannt“ bewertbar', () => {
+  const revier = { vonKm: 693.0, bisKm: 695.8 };
+  const now = Date.parse('2026-12-16T12:00:00Z');
+  const t = (m) => now - m * 60000;
+  // eine Meldung bei km 698 (kommt), dann verstummt (> 1 h) und eine oberhalb bei km 690
+  assert.equal(nearFromTrack([{ km: 698, t: t(150), sog: 5 }, { km: 690.5, t: t(80), sog: 5 }], revier, 4, now)[0].uncertain, true);
+  // rollt gerade erst an (letzte Meldung frisch, noch unterhalb) → noch keine Durchfahrt
+  assert.equal(nearFromTrack([{ km: 698, t: t(10), sog: 5 }], revier, 4, now).length, 0);
+  // liegt still → nichts
+  assert.equal(nearFromTrack([{ km: 691, t: t(200), sog: 0 }], revier, 4, now).length, 0);
+});

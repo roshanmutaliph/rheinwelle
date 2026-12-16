@@ -25,7 +25,8 @@ test('Morgen: Bergfahrer bei Nijmegen mit Ziel Basel kommt morgen, Ziel Duisburg
     const d = core.tomorrowList(now);
     const names = d.list.map((v) => v.name);
     assert.ok(!names.includes('NACHDUISBURG'), 'hält vor dem Revier');
-    assert.ok(!names.includes('OHNEZIEL'));
+    assert.ok(names.includes('OHNEZIEL'), 'ohne Ziel trotzdem gelistet');
+    assert.equal(d.list.find((x) => x.name === 'OHNEZIEL').destUnclear, true);
     assert.equal(d.noDestination, 1);
     const b = d.list.find((v) => v.name === 'NACHBASEL');
     if (!b) { t.diagnostic('NACHBASEL kommt nicht bei Tageslicht morgen an – je nach Uhrzeit möglich'); return; }

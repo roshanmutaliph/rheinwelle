@@ -193,6 +193,8 @@ export class Passages {
     if (!inside.length) inside = crossingFromGap(pts, this.revier);
     // Schiff taucht erst kurz hinter dem Revier im AIS auf (z. B. aus dem Niehler Hafen, Meldelücke)?
     if (!inside.length) inside = edgeFromTrack(pts, this.revier);
+    // Nur einzelne Meldungen in der Nähe (bis 4 km)? Trotzdem aufnehmen – als „nur grob bekannt“, damit ihr es bewerten könnt.
+    if (!inside.length) inside = nearFromTrack(pts, this.revier);
     if (!inside.length) return null;
     inside.sort((x, y) => x.t - y.t);
     const first = inside[0], last = inside[inside.length - 1];
@@ -236,6 +238,7 @@ export class Passages {
       gustsKmh: est?.gustsKmh ?? null,
       windDirDeg: est?.windDirDeg ?? null,
       source: 'nachgeladen',
+      uncertain: inside.some((p) => p.uncertain) || undefined,
     };
   }
 }
@@ -294,6 +297,21 @@ export function edgeFromTrack(pts, revier, maxKm = 1.5) {
     { km: up ? revier.bisKm : revier.vonKm, t: Math.round(entryT), sog: sogKn, interpolated: true },
     { km: up ? revier.vonKm : revier.bisKm, t: Math.round(exitT), sog: sogKn, interpolated: true },
   ];
+}
+
+/** Schiff war in Fahrt höchstens 4 km vom Revier entfernt, aber die Meldungen reichen für keine Durchfahrt. */
+export function nearFromTrack(pts, revier, maxKm = 4, now = Date.now()) {
+  const near = pts.filter((p) => Number.isFinite(p.t) && p.km >= revier.vonKm - maxKm && p.km <= revier.bisKm + maxKm);
+  if (!near.length) return [];
+  // Nicht für Schiffe, die gerade erst anrollen: Es braucht eine Meldung oberhalb des Reviers
+  // oder das Schiff ist seit über einer Stunde verstummt (dann war es vermutlich schon da).
+  const lastT = Math.max(...pts.map((p) => p.t).filter(Number.isFinite));
+  if (!near.some((p) => p.km < revier.vonKm) && now - lastT < 3600000) return [];
+  const moving = near.some((p) => Number.isFinite(p.sog) && p.sog > 1.5) || Math.max(...near.map((p) => p.km)) - Math.min(...near.map((p) => p.km)) > 0.3;
+  if (!moving) return [];
+  const mid = (revier.vonKm + revier.bisKm) / 2;
+  const best = near.reduce((a, b) => (Math.abs(b.km - mid) < Math.abs(a.km - mid) ? b : a));
+  return [{ ...best, uncertain: true }];
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
