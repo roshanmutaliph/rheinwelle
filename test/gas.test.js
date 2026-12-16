@@ -73,8 +73,8 @@ for (const mode of ['direkt', 'starter']) test(`Apps-Script-Sammler schreibt Ber
     vm.runInContext(readFileSync(ROOT + 'gas/Code.gs', 'utf8'), ctx);
   }
   const info = await vm.runInContext('einrichten()', ctx);
-  assert.match(info, /neu eingetragen: 1/);
-  assert.equal(rows.length, 2); // Kopfzeile + Testschiff
+  assert.match(info, /neu eingetragen: 2/); // auch das kurze Boot (20 m) zählt
+  assert.equal(rows.length, 3); // Kopfzeile + Testschiff + kurzes Boot
   const r = rows[1], col = (name) => r[rows[0].indexOf(name)];
   assert.equal(col('Schiff'), 'TESTSCHIFF');
   assert.equal(col('Richtung'), 'Berg');
@@ -84,11 +84,11 @@ for (const mode of ['direkt', 'starter']) test(`Apps-Script-Sammler schreibt Ber
   assert.equal(col('Wind aus'), 'WNW (300°)');
   assert.ok(Object.prototype.toString.call(col('Datum')) === '[object Date]');
   assert.equal(triggers.length, 1);
-  assert.ok(!calls.some((u) => u.includes('211000002/track')), 'kleine Boote nicht abfragen');
+  assert.ok(calls.some((u) => u.includes('211000002/track')), 'auch kurze Boote werden geprüft');
   // zweiter Lauf: nichts doppelt
   const info2 = await vm.runInContext('sammeln()', ctx);
   assert.match(info2, /neu eingetragen: 0/);
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 3);
   assert.ok(JSON.parse(file).punkteskala, 'Punkteskala wird gespeichert');
   assert.equal(afRows[0]?.[4], 'Rhein-km', 'Blatt „Anfahrt“ mit Kopfzeile');
   if (mode === 'starter') {

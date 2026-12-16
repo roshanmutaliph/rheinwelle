@@ -138,7 +138,7 @@ export class Passages {
         const known = new Set(this.items.filter((p) => p.source === 'live').map((p) => p.mmsi));
         const candidates = (j.features ?? [])
           .map((f) => ({ ...f.properties, lat: f.geometry?.coordinates?.[1], lon: f.geometry?.coordinates?.[0] }))
-          .filter((v) => v.mmsi && (v.length == null || (v.length >= 40 && v.length < 400))) // ohne Längenangabe trotzdem prüfen
+          .filter((v) => v.mmsi && (v.length == null || v.length < 400)) // jede Länge: auch kurze Schiffe und Sportboote machen gute Wellen
           .filter((v) => !known.has(String(v.mmsi)))
           .filter((v) => !this.checked[v.mmsi] || now - this.checked[v.mmsi] > RECHECK_MS)
           // näher an Köln zuerst: die kamen am ehesten kürzlich vorbei

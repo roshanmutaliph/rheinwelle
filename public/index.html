@@ -507,7 +507,8 @@ function shipLine(v) {
 // „?“ = zu wenig Daten: Schiff bleibt in der Liste, aber ohne berechnete Punkte
 const ptsText = (v) => (v.points?.unrated ? '?' : v.points.points);
 const hText = (v, h) => (v.points?.unrated || h == null ? '?' : fmtNum(h, 2) + ' m');
-const poorLine = (v) => (v.points?.unrated ? `<div class="sub poor">zu wenig Daten${v.dataPoor ? ' (' + esc(v.dataPoor.join(', ')) + ')' : ''} · trotzdem bewertbar</div>` : '');
+const poorLine = (v) => (v.points?.unrated ? `<div class="sub poor">zu wenig Daten${v.dataPoor ? ' (' + esc(v.dataPoor.join(', ')) + ')' : ''} · trotzdem bewertbar</div>`
+  : v.points?.foiler ? `<div class="sub poor">nicht berechenbar${v.dataPoor ? ' (' + esc(v.dataPoor.join(', ')) + ')' : ''} · Punkte aus eurer Bewertung${v.points.adjust ? ` (${v.points.adjust > 0 ? '+' : ''}${fmtNum(v.points.adjust)} wegen Tiefgang/Tempo)` : ''}</div>` : '');
 const passMin = (v, min) => v.points.unrated || v.points.points >= min;
 // ★ = hat von euch schon einmal eine 10 bekommen
 const starTag = (v) => (v?.star ? ' <span class="star" title="Dieses Schiff hat von euch schon einmal eine 10 bekommen">★</span>' : '');
@@ -591,6 +592,7 @@ function ptsBadge(v, style = '') {
 function ptsBasis(v) {
   const p = v.points;
   if (p?.unrated) return `zu wenig Daten${v.dataPoor ? ' (' + v.dataPoor.join(', ') + ')' : ''} – keine berechneten Punkte, aber bewertbar`;
+  if (p?.foiler) return `★ eure Bewertung Ø ${fmtNum(p.shipAvg)} (${p.shipN}×)${p.adjust ? `, heute ${p.adjust > 0 ? '+' : ''}${fmtNum(p.adjust)} wegen Tiefgang/Tempo` : ''} – die App selbst kann dieses Schiff nicht berechnen`;
   const learned = data?.learning?.active ? ` (Rechnung an ${data.learning.n} Bewertungen angepasst)` : '';
   return p.basis === 'dieses Schiff' ? `★ von euch ${p.shipN}× bewertet, Ø ${fmtNum(p.shipAvg)}` : p.basis === 'ähnliche Schiffe' ? `geschätzt aus ${p.categoryN} Bewertungen ähnlicher Schiffe${learned}` : learned ? `geschätzt aus der Rechnung${learned}` : 'geschätzt aus der Rechnung – noch nicht bewertet';
 }

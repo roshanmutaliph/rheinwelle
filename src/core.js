@@ -144,7 +144,12 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     if (r.length == null) reasons.push('Länge unbekannt');
     if (r.positionAgeSec != null && r.positionAgeSec > 600) reasons.push(`letzte AIS-Meldung vor ${Math.round(r.positionAgeSec / 60)} min`);
     r.dataPoor = reasons.length ? reasons : null;
-    if (r.dataPoor && r.points && r.points.basis !== 'dieses Schiff') r.points = { ...r.points, points: 0, exact: 0, unrated: true, basis: 'zu wenig Daten' };
+    if (r.dataPoor) {
+      // Keine verlässliche Rechnung: eure Bewertung gilt (±1 je nach Tiefgang/Tempo), sonst „?“
+      const sog = r.sogKnots ?? (r.sogKmh != null ? r.sogKmh / 1.852 : null);
+      r.points = ratings.foilerBased(r.mmsi, { draught: r.draught, sogKnots: sog })
+        ?? { ...(r.points ?? {}), points: 0, exact: 0, unrated: true, basis: 'zu wenig Daten' };
+    }
     return r;
   }
 
@@ -381,7 +386,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const out = [];
     for (const v of tmStore.list()) {
       const pos = v.position;
-      if (!pos || now - pos.t > 3 * 3600000 || (v.length != null && v.length < 40)) continue;
+      if (!pos || now - pos.t > 3 * 3600000) continue; // auch kurze Schiffe und Sportboote (machen oft gute Wellen)
       if (Math.abs(pos.offset) > 300 || pos.km <= (profiles.revier?.bisKm ?? 695.8) + 20) continue;
       const sogKmh = (pos.sogKnots ?? 0) * KMH;
       if (sogKmh < 3) continue; // liegt still (Hafen, Anker)
@@ -390,7 +395,6 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
         : (() => { const d = Math.abs((((pos.cog ?? 0) - pos.flowBearing) % 360 + 540) % 360 - 180); return d > 110 ? 'upstream' : d < 70 ? 'downstream' : 'crossing'; })();
       if (dir !== 'upstream') continue;
       const cls = classify(v, config.model, memory);
-      if (cls.group === 'Kleinfahrzeug' || cls.group === 'Schlepper') continue;
       const dest = parseDestination(v.destination);
       const ends = endsBeforeRevier(dest, { posKm: pos.km, direction: 'upstream', group: cls.group, revier: profiles.revier });
       out.push({ v, pos, cls, dest, ends, sogKmh });
@@ -594,7 +598,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const known = modelPoints != null || ratings.ship(p.mmsi).n > 0;
     let expected = known ? ratings.expected(p, modelPoints ?? 5) : null;
     const dataPoor = [p.length == null ? 'Länge unbekannt' : null, modelPointsRaw == null ? 'Tempo unbekannt' : null, p.uncertain ? 'Durchfahrt nur grob bekannt' : null].filter(Boolean);
-    if (dataPoor.length && expected?.basis !== 'dieses Schiff') expected = { ...(expected ?? {}), points: 0, exact: 0, unrated: true, basis: 'zu wenig Daten' };
+    if (dataPoor.length) expected = ratings.foilerBased(p.mmsi, { draught: p.draught, sogKnots: p.sogKnots }) ?? { ...(expected ?? {}), points: 0, exact: 0, unrated: true, basis: 'zu wenig Daten' };
     // mehrere Bewertungen derselben Durchfahrt (verschiedene Geräte) → Durchschnitt
     const t = Date.parse(p.passedAt);
     const same = ratings.entries.filter((e) => e.mmsi === p.mmsi && e.passedAt && Math.abs(Date.parse(e.passedAt) - t) < 3 * 3600000);
