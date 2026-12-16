@@ -134,6 +134,20 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     v.history = v.history.filter((h) => h.t >= last - 3900000);
   }
 
+  /**
+   * Zu wenig Daten für eine verlässliche Rechnung (z. B. keine Länge im AIS, alte Position)?
+   * Dann bleibt das Schiff in allen Listen, bekommt aber keine berechneten Punkte („?“) –
+   * außer ihr habt genau dieses Schiff schon bewertet.
+   */
+  function applyDataPoor(r, extra = []) {
+    const reasons = [...extra];
+    if (r.length == null) reasons.push('Länge unbekannt');
+    if (r.positionAgeSec != null && r.positionAgeSec > 600) reasons.push(`letzte AIS-Meldung vor ${Math.round(r.positionAgeSec / 60)} min`);
+    r.dataPoor = reasons.length ? reasons : null;
+    if (r.dataPoor && r.points && r.points.basis !== 'dieses Schiff') r.points = { ...r.points, points: 0, exact: 0, unrated: true, basis: 'zu wenig Daten' };
+    return r;
+  }
+
   /** Welle eines Schiffs nachträglich schätzen – aus Abmessungen, Tiefgang und Fahrt über Grund laut Fahrtspur. */
   function estimateFromTrack(vessel, sogKn, km, t = Date.now(), { record = true, stwKnots = null } = {}) {
     try {
@@ -307,6 +321,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
       r.wake.modelPoints = learnedPoints(r.wake.modelPointsRaw, forecastSituation(r, Date.parse(r.revier?.entryAt ?? now) || now));
       r.points = ratings.expected(r, r.wake.modelPoints);
       r.star = ratings.starred(r.mmsi);
+      applyDataPoor(r);
       // Unsicherheit der Ankunftszeit wächst mit der Strecke
       r.etaPlusMinusMin = Math.max(2, Math.round(((entry - now) / 60000) * (config.model.etaUncertaintyFraction ?? 0.08) * 1.5));
       r.distanceKm = Math.max(0, Number(((r.position?.km ?? v.position?.km ?? 0) - (profiles.revier?.bisKm ?? 0)).toFixed(1)));
@@ -366,7 +381,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const out = [];
     for (const v of tmStore.list()) {
       const pos = v.position;
-      if (!pos || now - pos.t > 3 * 3600000 || (v.length ?? 0) < 40) continue;
+      if (!pos || now - pos.t > 3 * 3600000 || (v.length != null && v.length < 40)) continue;
       if (Math.abs(pos.offset) > 300 || pos.km <= (profiles.revier?.bisKm ?? 695.8) + 20) continue;
       const sogKmh = (pos.sogKnots ?? 0) * KMH;
       if (sogKmh < 3) continue; // liegt still (Hafen, Anker)
@@ -444,11 +459,16 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const list = [];
     let noDest = 0;
     for (const c of tomorrowCandidates(now)) {
-      if (!c.dest) { noDest++; continue; }
-      if (c.ends?.state === 'vorher') continue;
-      // nur Ziele hinter dem Revier (flussauf); unbekannte oder veraltete Ziele (hinter dem Schiff) zählen nicht
-      const passesRevier = c.dest.km != null ? c.dest.km < (profiles.revier?.vonKm ?? 693) : (c.dest.place === 'Köln' && c.cls.group === 'Fahrgastschiff');
-      if (!passesRevier) { noDest++; continue; }
+      // Ziele hinter dem Revier (flussauf) sind sicher; fehlende oder veraltete Ziele (hinter dem Schiff)
+      // bleiben trotzdem in der Liste, markiert als „Ziel unklar“
+      let destUnclear = false;
+      if (!c.dest) destUnclear = true;
+      else {
+        if (c.ends?.state === 'vorher') continue;
+        const passesRevier = c.dest.km != null ? c.dest.km < (profiles.revier?.vonKm ?? 693) : (c.dest.place === 'Köln' && c.cls.group === 'Fahrgastschiff');
+        if (!passesRevier) destUnclear = true;
+      }
+      if (destUnclear) noDest++;
       const distKm = c.pos.km - (profiles.revier?.bisKm ?? 695.8);
       const known = speeds.get(c.v.mmsi);
       const op = known?.hoursPerDay != null ? { hoursPerDay: known.hoursPerDay, mode: known.hoursPerDay >= 19.5 ? 24 : known.hoursPerDay > 14.5 ? 18 : 14, from: 'datenbank' }
@@ -467,7 +487,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
         dest: c.dest, endsBefore: c.ends, posKm: Number(c.pos.km.toFixed(1)), distanceKm: Math.round(distKm), sogKmh: Number(c.sogKmh.toFixed(1)),
         operating: op, typicalStwKmh: known?.stwKnots != null ? Number((known.stwKnots * KMH).toFixed(1)) : null,
         earliest: new Date(win.earliest).toISOString(), latest: new Date(win.latest).toISOString(), likely: new Date(win.likely).toISOString(),
-        height30_m: est.height30_m, waveSpeed_kmh: est.waveSpeed_kmh, points, star: ratings.starred(c.v.mmsi),
+        height30_m: est.height30_m, waveSpeed_kmh: est.waveSpeed_kmh, points, star: ratings.starred(c.v.mmsi), destUnclear,
       });
     }
     list.sort((a, b) => Date.parse(a.likely) - Date.parse(b.likely));
@@ -475,6 +495,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const wd = Number(new Date(tmr.toLocaleString('en-US', { timeZone: 'Europe/Berlin' })).getDay());
     const windHours = sunrise ? wind.series.filter((x) => x.t >= sunrise && x.t <= sunset && hb(x.t) % 2 === 0)
       .map((x) => ({ at: new Date(x.t).toISOString(), speed_kmh: x.speed, gusts_kmh: x.gusts, dirDeg: x.dir })) : [];
+    for (const it of list) applyDataPoor(it);
     return {
       generatedAt: new Date(now).toISOString(),
       date: tmr.toISOString().slice(0, 10),
@@ -497,7 +518,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     for (const v of store.list()) memory.observe(v, now);
     const g = gauge.state;
     const env = { gaugeCm: g.gaugeCm, dischargeM3s: g.dischargeM3s };
-    const results = store.list().map((v) => markDestination(forecastVessel(withTypical(v), spotProjection, env, ctx, config.model, now), v));
+    const results = store.list().map((v) => markDestination(forecastVessel(withTypical(v), spotProjection, env, ctx, { ...config.model, staleAfterSec: 2400 }, now), v));
     const upcoming = results
       .filter((r) => !r.excluded)
       .sort((a, b) => Date.parse(a.waveAt) - Date.parse(b.waveAt));
@@ -507,11 +528,13 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     // Rechnung → Punkte nach Rang: verglichen mit allen Schiffen der letzten 14 Tage
     for (const r of upcoming) {
       if (!r.wake) continue;
-      if (r.revier?.inside) scale.add(r.mmsi, r.wake.rawScore, now);
+      const poor = r.length == null || (r.positionAgeSec ?? 0) > 600;
+      if (r.revier?.inside && !poor) scale.add(r.mmsi, r.wake.rawScore, now);
       r.wake.modelPointsRaw = scale.points(r.wake.rawScore, now, r.mmsi);
       r.wake.modelPoints = learnedPoints(r.wake.modelPointsRaw, forecastSituation(r, Date.parse(r.revier?.entryAt ?? now) || now));
       r.points = ratings.expected(r, r.wake.modelPoints);
       r.star = ratings.starred(r.mmsi);
+      applyDataPoor(r);
     }
     for (const r of upcoming) lastForecast.set(r.mmsi, { ...r, gaugeCm: g.gaugeCm });
     const w = wind.at(now);
@@ -569,12 +592,14 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const modelPointsRaw = p.rawScore != null ? scale.points(p.rawScore, Date.parse(p.passedAt), p.mmsi) : p.modelPoints;
     const modelPoints = modelPointsRaw == null ? null : learnedPoints(modelPointsRaw, p);
     const known = modelPoints != null || ratings.ship(p.mmsi).n > 0;
-    const expected = known ? ratings.expected(p, modelPoints ?? 5) : null;
+    let expected = known ? ratings.expected(p, modelPoints ?? 5) : null;
+    const dataPoor = [p.length == null ? 'Länge unbekannt' : null, modelPointsRaw == null ? 'Tempo unbekannt' : null, p.uncertain ? 'Durchfahrt nur grob bekannt' : null].filter(Boolean);
+    if (dataPoor.length && expected?.basis !== 'dieses Schiff') expected = { ...(expected ?? {}), points: 0, exact: 0, unrated: true, basis: 'zu wenig Daten' };
     // mehrere Bewertungen derselben Durchfahrt (verschiedene Geräte) → Durchschnitt
     const t = Date.parse(p.passedAt);
     const same = ratings.entries.filter((e) => e.mmsi === p.mmsi && e.passedAt && Math.abs(Date.parse(e.passedAt) - t) < 3 * 3600000);
     const avg = same.length ? Math.round(same.reduce((s, e) => s + e.points, 0) / same.length) : null;
-    return { ...p, modelPoints, modelPointsRaw, rating: r ? { id: r.id, points: r.points } : null, ratedAvg: avg, ratedN: same.length, expected, star: ratings.starred(p.mmsi) };
+    return { ...p, modelPoints, modelPointsRaw, rating: r ? { id: r.id, points: r.points } : null, ratedAvg: avg, ratedN: same.length, expected, star: ratings.starred(p.mmsi), dataPoor: dataPoor.length ? dataPoor : null };
   }
 
   /** Vorbeifahrten der letzten Stunden, mit eurer Bewertung (falls schon bewertet). */
