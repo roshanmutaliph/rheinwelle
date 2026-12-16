@@ -142,7 +142,10 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
   function applyDataPoor(r, extra = []) {
     const reasons = [...extra];
     if (r.length == null) reasons.push('Länge unbekannt');
-    if (r.positionAgeSec != null && r.positionAgeSec > 600) reasons.push(`letzte AIS-Meldung vor ${Math.round(r.positionAgeSec / 60)} min`);
+    // Alte Position zählt nur, wenn sie im Verhältnis zur Ankunft alt ist: Bei einem Schiff, das erst in
+    // 3 Stunden kommt, ist eine 20 Minuten alte Meldung kein Problem (die App rechnet die Fahrt weiter).
+    const untilSec = r.revier?.entryAt ? Math.max(0, (Date.parse(r.revier.entryAt) - Date.now()) / 1000) : 0;
+    if (r.positionAgeSec != null && r.positionAgeSec > 600 && r.positionAgeSec > 0.25 * untilSec) reasons.push(`letzte AIS-Meldung vor ${Math.round(r.positionAgeSec / 60)} min`);
     r.dataPoor = reasons.length ? reasons : null;
     if (r.dataPoor) {
       // Keine verlässliche Rechnung: eure Bewertung gilt (±1 je nach Tiefgang/Tempo), sonst „?“
@@ -532,7 +535,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     // Rechnung → Punkte nach Rang: verglichen mit allen Schiffen der letzten 14 Tage
     for (const r of upcoming) {
       if (!r.wake) continue;
-      const poor = r.length == null || (r.positionAgeSec ?? 0) > 600;
+      const poor = r.length == null || ((r.positionAgeSec ?? 0) > 600 && r.revier?.inside);
       if (r.revier?.inside && !poor) scale.add(r.mmsi, r.wake.rawScore, now);
       r.wake.modelPointsRaw = scale.points(r.wake.rawScore, now, r.mmsi);
       r.wake.modelPoints = learnedPoints(r.wake.modelPointsRaw, forecastSituation(r, Date.parse(r.revier?.entryAt ?? now) || now));
