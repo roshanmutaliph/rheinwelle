@@ -79,6 +79,13 @@ async function sammeln() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) { console.log('Läuft schon.'); return 'Läuft schon.'; }
   try {
+    // einmal täglich (gegen 3 Uhr nachts) das Wochenmuster aus allen Daten neu rechnen
+    var statInfo = '';
+    try {
+      var jetzt = new Date();
+      var std = Number(Utilities.formatDate(jetzt, 'Europe/Berlin', 'H')), min = Number(Utilities.formatDate(jetzt, 'Europe/Berlin', 'm'));
+      if (std === 3 && min < 10) { statistikNeuBerechnen_(); statInfo = ', Wochenmuster neu berechnet'; }
+    } catch (err) { statInfo = ', Wochenmuster-Fehler: ' + err; }
     var anfahrtInfo = '';
     try { anfahrtInfo = await anfahrtSammeln_(); } catch (err) { anfahrtInfo = 'Anfahrt-Fehler: ' + err; }
     var sp = speicher_();
@@ -95,7 +102,7 @@ async function sammeln() {
     }
     sp.sichern();
     var info = 'Geprüft: ' + ergebnis.status.checked + ' von ' + ergebnis.status.total + ' Fahrtspuren, neu eingetragen: ' + ergebnis.newCount +
-      ', Pegel Köln: ' + ergebnis.gaugeCm + ' cm, ' + anfahrtInfo + (ergebnis.status.error ? ', Fehler: ' + ergebnis.status.error : '');
+      ', Pegel Köln: ' + ergebnis.gaugeCm + ' cm, ' + anfahrtInfo + statInfo + (ergebnis.status.error ? ', Fehler: ' + ergebnis.status.error : '');
     console.log(info);
     PropertiesService.getScriptProperties().setProperty('letzterLauf', new Date().toISOString() + ' – ' + info);
     return info;
@@ -248,6 +255,43 @@ function schiffeStatistik_() {
 }
 
 /** Typischer Tag: Bergfahrer je Wochentag × Stunde (Ortszeit) und wie viele davon gut (ab 7 Punkten). */
+/**
+ * Wochenmuster aus ALLEN gesammelten Durchfahrten. Weil das mit der Zeit viele Zeilen werden,
+ * rechnet der Sammler es einmal täglich (nachts) neu und legt das Ergebnis als kleine Datei
+ * „rheinwelle-statistik.json“ im Drive-Ordner ab. Die App liest nur diese Datei → schnell.
+ */
+var STAT_DATEI = 'rheinwelle-statistik.json';
+function statistikDatei_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('statDateiId');
+  if (id) { try { return DriveApp.getFileById(id); } catch (e) { /* neu anlegen */ } }
+  var eltern = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId()).getParents();
+  var ordner = eltern.hasNext() ? eltern.next() : DriveApp.getRootFolder();
+  var it = ordner.getFilesByName(STAT_DATEI);
+  var datei = it.hasNext() ? it.next() : ordner.createFile(STAT_DATEI, '{}', 'application/json');
+  props.setProperty('statDateiId', datei.getId());
+  return datei;
+}
+function statistikNeuBerechnen_() {
+  var stats = tagesStatistik_();
+  stats.berechnetAm = new Date().toISOString();
+  statistikDatei_().setContent(JSON.stringify(stats));
+  CacheService.getScriptCache().remove('statistik');
+  return stats;
+}
+/** Gespeichertes Wochenmuster; ist es älter als 26 h (oder fehlt), wird es jetzt neu gerechnet. */
+function statistikGespeichert_() {
+  var c = CacheService.getScriptCache();
+  var hit = c.get('statistik');
+  if (hit) return JSON.parse(hit);
+  var stats = null;
+  try { stats = JSON.parse(statistikDatei_().getBlob().getDataAsString() || '{}'); } catch (e) { stats = null; }
+  if (!stats || !stats.berechnetAm || Date.now() - Date.parse(stats.berechnetAm) > 26 * 3600000) stats = statistikNeuBerechnen_();
+  var txt = JSON.stringify(stats);
+  if (txt.length < 95000) c.put('statistik', txt, 1800);
+  return stats;
+}
+
 function tagesStatistik_() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BLATT);
   var leer = function () { return Array.from({ length: 7 }, function () { return new Array(24).fill(0); }); };
@@ -259,14 +303,19 @@ function tagesStatistik_() {
   var mmsis = {};
   if (cT < 0) return out;
   var vals = sh.getRange(2, 1, sh.getLastRow() - 1, kopf.length).getValues();
-  var tage = {};
+  var tage = {}, offs = {};
   vals.forEach(function (r) {
     if (cR >= 0 && r[cR] !== 'Berg') return;
     var t = r[cT] instanceof Date ? r[cT] : new Date(r[cT]);
     if (isNaN(t.getTime())) return;
-    var wd = Number(Utilities.formatDate(t, 'Europe/Berlin', 'u')) % 7; // 0 = Sonntag
-    var h = Number(Utilities.formatDate(t, 'Europe/Berlin', 'H'));
-    tage[Utilities.formatDate(t, 'Europe/Berlin', 'yyyy-MM-dd')] = wd;
+    // Ortszeit Berlin: Zeitverschiebung je Kalendertag nur einmal bestimmen (schnell auch bei vielen Zeilen)
+    var tag = t.toISOString().slice(0, 10);
+    var off = offs[tag];
+    if (off == null) off = offs[tag] = Number(Utilities.formatDate(new Date(tag + 'T12:00:00Z'), 'Europe/Berlin', 'H')) - 12;
+    var lt = new Date(t.getTime() + off * 3600000);
+    var wd = lt.getUTCDay(); // 0 = Sonntag
+    var h = lt.getUTCHours();
+    tage[lt.toISOString().slice(0, 10)] = wd;
     var iso = t.toISOString();
     if (!out.basis.first || iso < out.basis.first) out.basis.first = iso;
     if (!out.basis.last || iso > out.basis.last) out.basis.last = iso;
@@ -392,7 +441,7 @@ function anfahrtLesen_(stunden) {
 
 function doGet(e) {
   var action = e && e.parameter && e.parameter.action;
-  if (action === 'statistik') return json_({ ok: true, stats: tagesStatistik_() });
+  if (action === 'statistik') return json_({ ok: true, stats: statistikGespeichert_() });
   if (action === 'durchfahrten') {
     // Alle Durchfahrten der letzten 48 h, die der Sammler gefunden hat (für die Bewerten-Seite)
     var cd = CacheService.getScriptCache();

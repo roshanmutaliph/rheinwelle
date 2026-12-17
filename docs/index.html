@@ -507,7 +507,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.20.3"></script>
+<script src="app.js?v=3.20.4"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -1218,6 +1218,7 @@ function renderWeekBasis() {
       <li><b>Wie gesammelt wird:</b> Ein Google-Skript läuft rund um die Uhr alle 10 Minuten – auch wenn niemand die App offen hat. Es holt die AIS-Fahrtspuren der Schiffe bei Open Waters, erkennt, wer durchs Revier (Rhein-km 695,8–693) gefahren ist, und schreibt jede Durchfahrt mit Zeit, Tempo, Tiefgang, Pegel, Wind und berechneten Punkten in die Tabelle „Rheinwelle Datenbank“.</li>
       <li><b>Schiffe auf dem Weg zum Revier:</b> ${b?.anfahrtRows ? `${b.anfahrtRows.toLocaleString('de-DE')} Positionsmeldungen zwischen Krefeld und Köln seit ${d(b.anfahrtFirst)} (für das Tempo über die letzte Stunde). Die letzten 7 Tage stehen im Blatt „Anfahrt“, ältere Meldungen werden in Monats-Tabellen („Rheinwelle Anfahrt-Archiv …“) im selben Drive-Ordner verschoben – gelöscht wird nichts` : 'noch keine'}.</li>
       <li><b>Eure Bewertungen:</b> ${rs.length.toLocaleString('de-DE')} ${rs.length === 1 ? 'Bewertung' : 'Bewertungen'} für ${ratedShips} ${ratedShips === 1 ? 'Schiff' : 'Schiffe'}. Sie fließen in die Punkte ein, nicht in die Zählung oben.</li>
+      <li><b>Berechnung:</b> aus <i>allen</i> gesammelten Durchfahrten seit Beginn. Das Muster wird jede Nacht gegen 3 Uhr neu gerechnet und als kleine Datei gespeichert, damit die Seite schnell lädt${weekData?.stats?.berechnetAm ? ` – zuletzt am ${new Date(weekData.stats.berechnetAm).toLocaleString('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} Uhr` : ''}.</li>
       <li><b>Was gezählt wird:</b> nur Bergfahrer (Richtung Mülheimer Brücke). „Gute Schiffe“ = ab 7 Punkten zum Zeitpunkt der Durchfahrt. Bis zum 15. Dezember galt eine großzügigere Punkteskala, daher sind die ersten Tage etwas zu optimistisch.</li>
       <li><b>Lücken:</b> Meldet ein Schiff im Revier kein AIS, schätzt die App die Durchfahrt aus den Meldungen davor und danach. Schiffe ganz ohne AIS fehlen.</li>
     </ul>`;
