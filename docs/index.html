@@ -318,8 +318,6 @@
   .sessbtn.on { border-style: solid; background: linear-gradient(135deg, rgba(127,216,201,.35), rgba(79,195,234,.25)); box-shadow: 0 0 18px rgba(127,216,201,.25); }
   .sessbox { border: 1px solid rgba(127,216,201,.45); border-radius: 18px; padding: 12px; margin: 0 0 16px; background: rgba(127,216,201,.06); }
   .sessbox h3 { margin: 2px 0 10px; font-size: 1.05rem; }
-  .skiprow { margin-top: 8px; }
-  .skiprow .skip { padding: 4px 12px; font-size: .8rem; }
   .linkbtn { background: none; border: 0; color: var(--accent, #7fd8c9); text-decoration: underline; padding: 0; cursor: pointer; font: inherit; }
   /* unauffällige Links ganz unten */
   .morelinks { text-align: center; font-size: .82rem; margin: 8px 0 4px; color: var(--muted); }
@@ -504,7 +502,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.20.0"></script>
+<script src="app.js?v=3.20.1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -1171,25 +1169,20 @@ $('sessBtn').addEventListener('click', () => {
   else { session = { start: Date.now() }; lsSet('rw-session', session); renderSessBtn(); }
 });
 renderSessBtn();
-const skipKey = (p) => `${p.mmsi}|${p.passedAt}`;
 function renderSessBox(items) {
   const box = $('sessBox');
   if (!session?.start || (session.end && Date.now() - session.end > 12 * 3600000)) { box.innerHTML = ''; return; }
   const from = session.start - 15 * 60000, to = (session.end ?? Date.now()) + 15 * 60000;
-  const skip = new Set(lsGet('rw-skip', []));
   const mine = items.filter((p) => { const t = Date.parse(p.passedAt); return t >= from && t <= to; });
-  const shown = mine.filter((p) => !skip.has(skipKey(p)));
   const head = session.end
     ? `Deine Session ${fmtTime(new Date(session.start).toISOString())}–${fmtTime(new Date(session.end).toISOString())} Uhr`
     : `Deine Session läuft seit ${fmtTime(new Date(session.start).toISOString())} Uhr`;
-  const cards = shown.map((p) => rateCard(p).replace(/<\/div>\s*$/, `<div class="skiprow"><button type="button" class="skip" data-skip="${esc(skipKey(p))}">nicht erwischt</button></div></div>`)).join('');
+  const cards = mine.map((p) => rateCard(p)).join('');
   box.innerHTML = `<div class="sessbox"><h3>🏄 ${head}</h3>
-    ${cards || `<div class="empty" style="padding:10px">${mine.length ? 'Alle Schiffe dieser Session sind erledigt.' : 'Noch keine Durchfahrt in deiner Session erkannt. Der Sammler meldet neue Durchfahrten alle 10 Minuten.'}</div>`}
-    <div class="sub" style="margin-top:6px">Gezählt werden Schiffe 15 Minuten vor bis 15 Minuten nach deiner Session. „nicht erwischt“ blendet ein Schiff hier aus, ohne es zu bewerten.${session.end ? ' <button type="button" class="linkbtn" id="sessClear">Session schließen</button>' : ''}</div></div>`;
+    ${cards || `<div class="empty" style="padding:10px">Noch keine Durchfahrt in deiner Session erkannt. Der Sammler meldet neue Durchfahrten alle 10 Minuten.</div>`}
+    <div class="sub" style="margin-top:6px">Gezählt werden Schiffe 15 Minuten vor bis 15 Minuten nach deiner Session.${session.end ? ' <button type="button" class="linkbtn" id="sessClear">Session schließen</button>' : ''}</div></div>`;
 }
 $('sessBox').addEventListener('click', (ev) => {
-  const sk = ev.target.closest('button[data-skip]');
-  if (sk) { const s = lsGet('rw-skip', []); s.push(sk.dataset.skip); lsSet('rw-skip', s.slice(-300)); renderSessBox(histData.items); return; }
   if (ev.target.closest('#sessClear')) { session = null; lsSet('rw-session', null); renderSessBtn(); $('sessBox').innerHTML = ''; return; }
   onRateClick(ev);
 });
