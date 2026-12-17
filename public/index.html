@@ -1213,7 +1213,7 @@ function renderWeekBasis() {
   const ratedShips = new Set(rs.map((e) => e.mmsi)).size;
   $('weekBasis').innerHTML = `<h3>Worauf das Wochenmuster beruht</h3>
     <ul>
-      <li><b>Durchfahrten durchs Revier:</b> ${b ? `${b.passages.toLocaleString('de-DE')} Bergfahrten von ${b.shipsDistinct.toLocaleString('de-DE')} verschiedenen Schiffen` : '–'}, gesammelt vom ${d(b?.first)} bis ${d(b?.last)} (${totalDays} Tage mit Daten).</li>
+      <li><b>Durchfahrten durchs Revier:</b> ${b ? `alle ${b.passages.toLocaleString('de-DE')} Bergfahrten von ${b.shipsDistinct.toLocaleString('de-DE')} verschiedenen Schiffen` : '–'}, die bisher gesammelt wurden – vom ${d(b?.first)} bis ${d(b?.last)}, an ${totalDays} Kalendertagen. Der erste Tag ist unvollständig (die Sammlung lief ab dem 13. Dezember und hat zwei Tage nachgeladen), der heutige Tag läuft noch. Beides wird richtig berücksichtigt: Jede Stunde zählt nur so oft, wie sie schon abgedeckt war.</li>
       <li><b>Wie gesammelt wird:</b> Ein Google-Skript läuft rund um die Uhr alle 10 Minuten – auch wenn niemand die App offen hat. Es holt die AIS-Fahrtspuren der Schiffe bei Open Waters, erkennt, wer durchs Revier (Rhein-km 695,8–693) gefahren ist, und schreibt jede Durchfahrt mit Zeit, Tempo, Tiefgang, Pegel, Wind und berechneten Punkten in die Tabelle „Rheinwelle Datenbank“.</li>
       <li><b>Schiffe auf dem Weg zum Revier:</b> ${b?.anfahrtRows ? `${b.anfahrtRows.toLocaleString('de-DE')} Positionsmeldungen zwischen Krefeld und Köln seit ${d(b.anfahrtFirst)} (für das Tempo über die letzte Stunde). Die letzten 7 Tage stehen im Blatt „Anfahrt“, ältere Meldungen werden in Monats-Tabellen („Rheinwelle Anfahrt-Archiv …“) im selben Drive-Ordner verschoben – gelöscht wird nichts` : 'noch keine'}.</li>
       <li><b>Eure Bewertungen:</b> ${rs.length.toLocaleString('de-DE')} ${rs.length === 1 ? 'Bewertung' : 'Bewertungen'} für ${ratedShips} ${ratedShips === 1 ? 'Schiff' : 'Schiffe'}. Sie fließen in die Punkte ein, nicht in die Zählung oben.</li>
@@ -1227,16 +1227,21 @@ function renderWeek() {
   if (!st) { $('weekGrid').innerHTML = `<div class="empty" style="padding:16px">${weekData?.demo ? 'Im Demo-Modus gibt es kein Wochenmuster.' : 'Noch keine Daten aus der Datenbank.'}</div>`; return; }
   const mode = $('weekMode').value;
   const totalDays = st.days.reduce((a, b) => a + b, 0);
-  $('weekMeta').textContent = `${totalDays} ${totalDays === 1 ? 'Tag' : 'Tage'} Daten`;
+  const firstD = st.basis?.first ? new Date(st.basis.first).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }) : null;
+  $('weekMeta').textContent = st.basis ? `alle ${st.basis.passages.toLocaleString('de-DE')} Durchfahrten seit ${firstD}` : `${totalDays} Tage`;
   const H0 = 5, H1 = 23;
-  const val = (wdJs, h) => (st.days[wdJs] ? st[mode][wdJs][h] / st.days[wdJs] : null); // wdJs: 0 = Sonntag
+  // Schnitt je Stunde: geteilt durch die Zahl der Male, die diese Wochentag-Stunde schon abgedeckt war
+  const val = (wdJs, h) => {
+    const n = st.covered ? st.covered[wdJs][h] : st.days[wdJs];
+    return n ? st[mode][wdJs][h] / n : null;
+  };
   let max = 0;
   for (let w = 0; w < 7; w++) for (let h = H0; h <= H1; h++) max = Math.max(max, val(w, h) ?? 0);
   let html = '<table class="week"><tr><th></th>' + Array.from({ length: H1 - H0 + 1 }, (_, i) => `<th>${H0 + i}</th>`).join('') + '</tr>';
   let best = null;
   for (let i = 0; i < 7; i++) {
     const w = (i + 1) % 7; // Mo … So
-    html += `<tr><th>${WD[i]}<small>${st.days[w]}×</small></th>`;
+    html += `<tr><th>${WD[i]}<small title="so oft war dieser Wochentag schon dabei">${st.days[w]}×</small></th>`;
     for (let h = H0; h <= H1; h++) {
       const v = val(w, h);
       const a = v == null || !max ? 0 : v / max;
@@ -1247,7 +1252,7 @@ function renderWeek() {
   }
   $('weekGrid').innerHTML = html + '</table>';
   $('weekBest').innerHTML = best && best.v > 0
-    ? `Am meisten los: <b>${WD[best.w]} ${best.h}–${best.h + 1} Uhr</b> (Ø ${fmtNum(best.v, 1)} pro Tag). Zahlen = Schiffe pro Stunde, gemittelt über die gesammelten Tage dieses Wochentags.${totalDays < 14 ? ' Noch wenige Tage – das Muster wird mit jeder Woche genauer.' : ''}`
+    ? `Am meisten los: <b>${WD[best.w]} ${best.h}–${best.h + 1} Uhr</b> (Ø ${fmtNum(best.v, 1)} pro Tag). Zahlen = Schiffe pro Stunde im Schnitt. Die kleine Zahl unter dem Wochentag sagt, wie viele dieser Wochentage schon gesammelt sind${totalDays < 28 ? ' – bisher meist nur einer, deshalb ist das Muster noch zufällig. Mit jeder Woche wird es verlässlicher.' : '.'}`
     : 'Noch zu wenig Daten für ein Muster.';
 }
 $('weekMode').addEventListener('change', renderWeek);

@@ -1,6 +1,6 @@
 {
   "name": "rheinwelle-niehl",
-  "version": "3.20.4",
+  "version": "3.20.5",
   "description": "Vorhersage von Schiffswellen (Höhe und Zeitpunkt) für einen Spot am Rhein",
   "type": "module",
   "main": "server.js",
