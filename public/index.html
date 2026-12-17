@@ -830,7 +830,7 @@ function renderAll() {
     f.value = [...f.options].some((o) => o.value === cur) ? cur : '5';
     f.dataset.mode = 'r';
   }
-  $('tlHint').textContent = `nächste ${TL_HOURS} Stunden · Schiffe fahren nach rechts zum Revier · Zahl = Punkte · grau = Maße geschätzt · lila ? = zu wenig Daten · ★ = hat von euch schon eine 10 bekommen`;
+  $('tlHint').textContent = `grau = Maße geschätzt · lila ? = zu wenig Daten · ★ = hat von euch schon eine 10 bekommen`;
   const onlyUp = data.directions && data.directions.length === 1 && data.directions[0] === 'upstream';
   $('listTitle').textContent = 'Jetzt ins Wasser';
   renderTimelineRevier(); renderListRevier();
