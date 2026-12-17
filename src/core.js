@@ -141,7 +141,11 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
    */
   function applyDataPoor(r, extra = []) {
     const reasons = [...extra];
-    if (r.length == null) reasons.push('Länge unbekannt');
+    // Länge fehlt, Tiefgang ist da → Länge und Breite aus Typ und Tiefgang schätzen (grau angezeigt);
+    // fehlt auch ein brauchbarer Tiefgang → „?“
+    const draughtOk = Number.isFinite(r.draught) && r.draught >= 0.8 && r.draught <= 4.5;
+    r.estimated = r.length == null && draughtOk ? 'Länge und Breite geschätzt (AIS meldet keine Maße)' : null;
+    if (r.length == null && !draughtOk) reasons.push('Länge und Tiefgang unbekannt');
     // Alte Position zählt nur, wenn sie im Verhältnis zur Ankunft alt ist: Bei einem Schiff, das erst in
     // 3 Stunden kommt, ist eine 20 Minuten alte Meldung kein Problem (die App rechnet die Fahrt weiter).
     const untilSec = r.revier?.entryAt ? Math.max(0, (Date.parse(r.revier.entryAt) - Date.now()) / 1000) : 0;
@@ -608,13 +612,15 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     const modelPoints = modelPointsRaw == null ? null : learnedPoints(modelPointsRaw, p);
     const known = modelPoints != null || ratings.ship(p.mmsi).n > 0;
     let expected = known ? ratings.expected(p, modelPoints ?? 5) : null;
-    const dataPoor = [p.length == null ? 'Länge unbekannt' : null, modelPointsRaw == null ? 'Tempo unbekannt' : null, p.uncertain ? 'Durchfahrt nur grob bekannt' : null].filter(Boolean);
+    const pDraughtOk = Number.isFinite(p.draught) && p.draught >= 0.8 && p.draught <= 4.5;
+    const dataPoor = [p.length == null && !pDraughtOk ? 'Länge und Tiefgang unbekannt' : null, modelPointsRaw == null ? 'Tempo unbekannt' : null, p.uncertain ? 'Durchfahrt nur grob bekannt' : null].filter(Boolean);
+    const estimated = p.length == null && pDraughtOk ? 'Länge und Breite geschätzt (AIS meldet keine Maße)' : null;
     if (dataPoor.length) expected = ratings.foilerBased(p.mmsi, { draught: p.draught, sogKnots: p.sogKnots }) ?? { ...(expected ?? {}), points: 0, exact: 0, unrated: true, basis: 'zu wenig Daten' };
     // mehrere Bewertungen derselben Durchfahrt (verschiedene Geräte) → Durchschnitt
     const t = Date.parse(p.passedAt);
     const same = ratings.entries.filter((e) => e.mmsi === p.mmsi && e.passedAt && Math.abs(Date.parse(e.passedAt) - t) < 3 * 3600000);
     const avg = same.length ? Math.round(same.reduce((s, e) => s + e.points, 0) / same.length) : null;
-    return { ...p, modelPoints, modelPointsRaw, rating: r ? { id: r.id, points: r.points } : null, ratedAvg: avg, ratedN: same.length, expected, star: ratings.starred(p.mmsi), dataPoor: dataPoor.length ? dataPoor : null };
+    return { ...p, modelPoints, modelPointsRaw, rating: r ? { id: r.id, points: r.points } : null, ratedAvg: avg, ratedN: same.length, expected, star: ratings.starred(p.mmsi), dataPoor: dataPoor.length ? dataPoor : null, estimated };
   }
 
   /** Vorbeifahrten der letzten Stunden, mit eurer Bewertung (falls schon bewertet). */

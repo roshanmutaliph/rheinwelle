@@ -153,8 +153,11 @@ export function classify(vessel, m, memory = null) {
     draughtRejected,
     draughtUsed,
     draughtKnown: T != null,
-    length: L ?? (group === 'Schubverband' ? 185 : group === 'Kleinfahrzeug' ? 15 : 105),
-    beam: B ?? (group === 'Schubverband' ? 11.4 : group === 'Kleinfahrzeug' ? 4 : 11.4),
+    // fehlende Maße schätzen: aus Schiffstyp und (bei Fahrgastschiffen) Tiefgang
+    length: L ?? (group === 'Schubverband' ? 185 : group === 'Kleinfahrzeug' ? 12 : group === 'Schlepper' ? 25
+      : group === 'Fahrgastschiff' ? ((T ?? 1.6) >= 1.3 ? 110 : 60) : 105),
+    beam: B ?? (group === 'Schubverband' ? 11.4 : group === 'Kleinfahrzeug' ? 4 : group === 'Schlepper' ? 8
+      : group === 'Fahrgastschiff' ? ((T ?? 1.6) >= 1.3 ? 11.4 : 9) : 11.4),
     dimsKnown: L != null && B != null,
     aw,
     awNote,
