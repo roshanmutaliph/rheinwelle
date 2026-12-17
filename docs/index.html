@@ -327,6 +327,10 @@
   table.week th { color: var(--muted); font-weight: 500; padding: 2px 4px; }
   table.week th small { display: block; font-size: .6rem; opacity: .7; }
   table.week td { min-width: 26px; height: 26px; text-align: center; border-radius: 5px; color: #0b1d26; font-weight: 650; }
+  .basis { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line, rgba(255,255,255,.08)); border-radius: 14px; font-size: .86rem; color: var(--muted); }
+  .basis h3 { margin: 0 0 6px; font-size: .95rem; color: var(--text); }
+  .basis ul { margin: 0; padding-left: 18px; } .basis li { margin: 4px 0; }
+  .basis b { color: var(--text); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -482,6 +486,7 @@
       </div>
       <div id="weekGrid" style="overflow-x:auto"></div>
       <div id="weekBest" class="hint" style="margin-top:10px"></div>
+      <div id="weekBasis" class="basis"></div>
     </section>
   </div>
 
@@ -502,7 +507,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.20.1"></script>
+<script src="app.js?v=3.20.2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -1192,8 +1197,30 @@ const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 let weekData = null;
 async function loadWeek() {
   $('weekGrid').innerHTML = '<div class="empty" style="padding:16px">Lade Daten aus der Datenbank …</div>';
-  weekData = await (await fetch('/api/woche', { cache: 'no-store' })).json().catch(() => null);
+  const [w, r] = await Promise.all([
+    fetch('/api/woche?neu=1', { cache: 'no-store' }).then((x) => x.json()).catch(() => null),
+    fetch('/api/bewertungen', { cache: 'no-store' }).then((x) => x.json()).catch(() => null),
+  ]);
+  weekData = w;
+  weekData && (weekData.ratings = r?.entries ?? []);
   renderWeek();
+  renderWeekBasis();
+}
+function renderWeekBasis() {
+  const b = weekData?.stats?.basis;
+  const rs = weekData?.ratings ?? [];
+  const d = (iso) => (iso ? new Date(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }) : '–');
+  const totalDays = weekData?.stats ? weekData.stats.days.reduce((a, c) => a + c, 0) : 0;
+  const ratedShips = new Set(rs.map((e) => e.mmsi)).size;
+  $('weekBasis').innerHTML = `<h3>Worauf das Wochenmuster beruht</h3>
+    <ul>
+      <li><b>Durchfahrten durchs Revier:</b> ${b ? `${b.passages.toLocaleString('de-DE')} Bergfahrten von ${b.shipsDistinct.toLocaleString('de-DE')} verschiedenen Schiffen` : '–'}, gesammelt vom ${d(b?.first)} bis ${d(b?.last)} (${totalDays} Tage mit Daten).</li>
+      <li><b>Wie gesammelt wird:</b> Ein Google-Skript läuft rund um die Uhr alle 10 Minuten – auch wenn niemand die App offen hat. Es holt die AIS-Fahrtspuren der Schiffe bei Open Waters, erkennt, wer durchs Revier (Rhein-km 695,8–693) gefahren ist, und schreibt jede Durchfahrt mit Zeit, Tempo, Tiefgang, Pegel, Wind und berechneten Punkten in die Tabelle „Rheinwelle Datenbank“.</li>
+      <li><b>Schiffe auf dem Weg zum Revier:</b> ${b?.anfahrtRows ? `${b.anfahrtRows.toLocaleString('de-DE')} Positionsmeldungen zwischen Krefeld und Köln seit ${d(b.anfahrtFirst)} (für das Tempo über die letzte Stunde; die letzten 7 Tage bleiben gespeichert)` : 'noch keine'}.</li>
+      <li><b>Eure Bewertungen:</b> ${rs.length.toLocaleString('de-DE')} ${rs.length === 1 ? 'Bewertung' : 'Bewertungen'} für ${ratedShips} ${ratedShips === 1 ? 'Schiff' : 'Schiffe'}. Sie fließen in die Punkte ein, nicht in die Zählung oben.</li>
+      <li><b>Was gezählt wird:</b> nur Bergfahrer (Richtung Mülheimer Brücke). „Gute Schiffe“ = ab 7 Punkten zum Zeitpunkt der Durchfahrt. Bis zum 15. Dezember galt eine großzügigere Punkteskala, daher sind die ersten Tage etwas zu optimistisch.</li>
+      <li><b>Lücken:</b> Meldet ein Schiff im Revier kein AIS, schätzt die App die Durchfahrt aus den Meldungen davor und danach. Schiffe ganz ohne AIS fehlen.</li>
+    </ul>`;
 }
 function renderWeek() {
   const st = weekData?.stats;

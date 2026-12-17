@@ -251,10 +251,12 @@ function schiffeStatistik_() {
 function tagesStatistik_() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(BLATT);
   var leer = function () { return Array.from({ length: 7 }, function () { return new Array(24).fill(0); }); };
-  var out = { ships: leer(), good: leer(), points: leer(), days: new Array(7).fill(0) };
+  var out = { ships: leer(), good: leer(), points: leer(), days: new Array(7).fill(0),
+    basis: { first: null, last: null, passages: 0, shipsDistinct: 0, rowsAll: 0, anfahrtRows: 0, anfahrtFirst: null } };
   if (!sh || sh.getLastRow() < 2) return out;
   var kopf = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-  var cT = kopf.indexOf('Zeitpunkt (UTC)'), cR = kopf.indexOf('Richtung'), cP = kopf.indexOf('Punkte 0–10');
+  var cT = kopf.indexOf('Zeitpunkt (UTC)'), cR = kopf.indexOf('Richtung'), cP = kopf.indexOf('Punkte 0–10'), cM = kopf.indexOf('MMSI');
+  var mmsis = {};
   if (cT < 0) return out;
   var vals = sh.getRange(2, 1, sh.getLastRow() - 1, kopf.length).getValues();
   var tage = {};
@@ -265,11 +267,24 @@ function tagesStatistik_() {
     var wd = Number(Utilities.formatDate(t, 'Europe/Berlin', 'u')) % 7; // 0 = Sonntag
     var h = Number(Utilities.formatDate(t, 'Europe/Berlin', 'H'));
     tage[Utilities.formatDate(t, 'Europe/Berlin', 'yyyy-MM-dd')] = wd;
+    var iso = t.toISOString();
+    if (!out.basis.first || iso < out.basis.first) out.basis.first = iso;
+    if (!out.basis.last || iso > out.basis.last) out.basis.last = iso;
+    out.basis.passages++;
+    if (cM >= 0) mmsis[r[cM]] = 1;
     out.ships[wd][h]++;
     var p = Number(r[cP]);
     if (isFinite(p)) { out.points[wd][h] += p; if (p >= 7) out.good[wd][h]++; }
   });
   Object.keys(tage).forEach(function (k) { out.days[tage[k]]++; });
+  out.basis.shipsDistinct = Object.keys(mmsis).length;
+  out.basis.rowsAll = vals.length;
+  var af = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Anfahrt');
+  if (af && af.getLastRow() > 1) {
+    out.basis.anfahrtRows = af.getLastRow() - 1;
+    var f = af.getRange(2, 9).getValue();
+    out.basis.anfahrtFirst = f instanceof Date ? f.toISOString() : String(f);
+  }
   return out;
 }
 
