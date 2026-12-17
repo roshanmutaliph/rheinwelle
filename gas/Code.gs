@@ -286,7 +286,7 @@ function statistikGespeichert_() {
   if (hit) return JSON.parse(hit);
   var stats = null;
   try { stats = JSON.parse(statistikDatei_().getBlob().getDataAsString() || '{}'); } catch (e) { stats = null; }
-  if (!stats || !stats.berechnetAm || Date.now() - Date.parse(stats.berechnetAm) > 26 * 3600000) stats = statistikNeuBerechnen_();
+  if (!stats || !stats.berechnetAm || !stats.covered || Date.now() - Date.parse(stats.berechnetAm) > 26 * 3600000) stats = statistikNeuBerechnen_();
   var txt = JSON.stringify(stats);
   if (txt.length < 95000) c.put('statistik', txt, 1800);
   return stats;
