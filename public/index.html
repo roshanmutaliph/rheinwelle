@@ -37,8 +37,10 @@
     --sand-2: #f7dca3;
     --foam: #7fd8c9;
     --warn: #ef8a6b;
-    --lvl0: #4b6a70;
-    --lvl1: #6fa3a4;
+    --lvl0: #6f8cff;
+    --lvl1: #4fc3ea;
+    --est: #9aa3a6;   /* nur für geschätzte Schiffe */
+    --unrated: #c49bff;
     --lvl2: #7fd8c9;
     --lvl3: #f2c46d;
     --lvl4: #ff9b5e;
@@ -94,7 +96,7 @@
   .wavebig .h { font-size: clamp(1.7rem, 7vw, 2.2rem); font-weight: 700; color: var(--sand); line-height: 1; white-space: nowrap; }
   .wavebig .meta { color: var(--muted); font-size: .85rem; }
   .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: .74rem; font-weight: 650; color: #0b1d26; }
-  .lvl0 { background: var(--lvl0); color: var(--text); } .lvl1 { background: var(--lvl1); } .lvl2 { background: var(--lvl2); }
+  .lvl0 { background: var(--lvl0); } .lvl1 { background: var(--lvl1); } .lvl2 { background: var(--lvl2); }
   .lvl3 { background: var(--lvl3); } .lvl4 { background: var(--lvl4); }
   .wave-art { position: absolute; right: -20px; bottom: -6px; opacity: .14; pointer-events: none; }
 
@@ -304,7 +306,9 @@
   .listlead { margin: -4px 0 12px; color: var(--muted); font-size: .95rem; }
   .star { color: #ffd24a; text-shadow: 0 0 6px rgba(255,210,74,.6); margin-left: 3px; font-size: 1.05em; }
   .timeline .tship b .tstar { font-style: normal; color: #ffd24a; margin-right: 1px; }
-  .badge.unrated { background: rgba(159,179,181,.18); color: #cfdcdd; border: 1px dashed rgba(207,220,221,.5); min-width: 2.4em; text-align: center; }
+  .badge.unrated { background: rgba(196,155,255,.16); color: var(--unrated); border: 1px dashed var(--unrated); min-width: 2.4em; text-align: center; }
+  .badge.est { background: var(--est); color: #0b1d26; }
+  .sub.est { color: var(--est); }
   .sub.poor { color: #e8c46a; }
   .moon { width: 1em; height: 1em; vertical-align: -0.15em; filter: drop-shadow(0 0 3px rgba(243,227,166,.5)); }
 </style>
@@ -461,6 +465,8 @@ const $ = (id) => document.getElementById(id);
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const fmtNum = (n, d = 1) => n == null ? '–' : Number(n).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const lvlColor = (l) => getComputedStyle(document.documentElement).getPropertyValue('--lvl' + l).trim();
+const shipCol = (v) => (v.points?.unrated ? lvlColorVar('unrated') : v.estimated ? lvlColorVar('est') : lvlColor(ptsLevel(v.points.points)));
+const lvlColorVar = (n) => getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let data = null;
@@ -510,6 +516,7 @@ const ptsText = (v) => (v.points?.unrated ? '?' : v.points.points);
 const hText = (v, h) => (v.points?.unrated || h == null ? '?' : fmtNum(h, 2) + ' m');
 const poorLine = (v) => (v.points?.unrated ? `<div class="sub poor">zu wenig Daten${v.dataPoor ? ' (' + esc(v.dataPoor.join(', ')) + ')' : ''} · trotzdem bewertbar</div>`
   : v.points?.foiler ? `<div class="sub poor">nicht berechenbar${v.dataPoor ? ' (' + esc(v.dataPoor.join(', ')) + ')' : ''} · Punkte aus eurer Bewertung${v.points.adjust ? ` (${v.points.adjust > 0 ? '+' : ''}${fmtNum(v.points.adjust)} wegen Tiefgang/Tempo)` : ''}</div>` : '')
+  + (v.estimated && !v.points?.unrated ? `<div class="sub est">${esc(v.estimated)} – Punkte geschätzt</div>` : '')
   + (v.timingNote ? `<div class="sub poor">${esc(v.timingNote)}</div>` : '');
 const passMin = (v, min) => v.points.unrated || v.points.points >= min;
 // Mond für „nach Sonnenuntergang“ – selbst gezeichnet, damit er auf jedem Handy gleich aussieht
@@ -589,6 +596,7 @@ const rideFilterOptions = '<option value="0">alle Schiffe</option><option value=
 const ptsLevel = (p) => (p >= 8 ? 4 : p >= 6 ? 3 : p >= 4 ? 2 : p >= 2 ? 1 : 0);
 function ptsBadge(v, style = '') {
   const p = v.points;
+  if (v.estimated && !p?.unrated) return `<span class="badge est" style="${style}" title="${esc(v.estimated)} – Punkte geschätzt">${p.points}/10</span>`;
   if (p?.unrated) return `<span class="badge unrated" style="${style}" title="${esc('zu wenig Daten' + (v.dataPoor ? ': ' + v.dataPoor.join(', ') : '') + ' – keine berechneten Punkte, aber ihr könnt es bewerten')}">?</span>`;
   const title = p.basis === 'dieses Schiff' ? `eure Bewertung: ${fmtNum(p.shipAvg)} aus ${p.shipN}×` : p.basis === 'ähnliche Schiffe' ? `geschätzt aus ${p.categoryN} Bewertungen ähnlicher Schiffe` : 'aus der Rechnung (noch keine Bewertungen)';
   return `<span class="badge lvl${ptsLevel(p.points)}" style="${style}" title="${esc(title)}">${p.points}/10${p.basis === 'dieses Schiff' ? ' ★' : ''}</span>`;
@@ -705,7 +713,7 @@ function renderTimelineRevier() {
     let lane = lanes.findIndex((occ) => occ.every(([l, r]) => right + GAP <= l || left >= r + GAP));
     if (lane < 0) { lanes.push([]); lane = lanes.length - 1; }
     lanes[lane].push([left, right]);
-    const col = v.points.unrated ? '#9fb3b5' : lvlColor(ptsLevel(v.points.points));
+    const col = shipCol(v);
     ships += `<button class="tship${inside ? ' inside' : ''}" data-mmsi="${v.mmsi}" data-entry="${v.revier.entryAt}" style="left:${x}%;top:${10 + lane * 30}px" title="${esc(v.name)}${v.star ? ' ★ (schon mal eine 10)' : ''} · ${inside ? 'jetzt im Revier' : 'ab ' + fmtTime(v.revier.entryAt) + ' Uhr im Revier'} · ${v.points.unrated ? 'zu wenig Daten' : v.points.points + ' Punkte · ~' + fmtNum(v.wake.heights[0].h, 2) + ' m'}">${shipSvg(col)}<b style="color:${col}">${v.star ? '<i class="tstar">★</i>' : ''}${ptsText(v)}</b></button>`;
   }
   html += ships;
@@ -749,7 +757,7 @@ function renderListRevier() {
         <div class="sub">${esc(shipLine(v))}</div>
         <div class="sub num">Welle ${fmtNum(v.wake.heckSpeed_kmh)} km/h · bis ${fmtTime(v.revier.exitAt)} Uhr im Revier</div>${poorLine(v)}</div>
       <div class="w"><b class="num">${hText(v, h[0].h)}</b>
-        <div class="meter"><i style="width:${v.points.points * 10}%;background:${lvlColor(ptsLevel(v.points.points))}"></i></div>
+        <div class="meter"><i style="width:${v.points.points * 10}%;background:${shipCol(v)}"></i></div>
         ${ptsBadge(v)}</div>
       <div class="details"><dl>
         ${h.map((x) => `<div><dt>${x.d} m neben dem Schiff</dt><dd class="num">${x.h == null ? '–' : `${fmtNum(x.h, 2)} m (Heck ${fmtNum(x.heck, 2)} · Bug ${fmtNum(x.sek, 2)})`}</dd></div>`).join('')}
@@ -774,7 +782,7 @@ function renderAll() {
     f.value = [...f.options].some((o) => o.value === cur) ? cur : '5';
     f.dataset.mode = 'r';
   }
-  $('tlHint').textContent = `nächste ${TL_HOURS} Stunden · Schiffe fahren nach rechts zum Revier · Zahl = Punkte · ★ = hat von euch schon eine 10 bekommen`;
+  $('tlHint').textContent = `nächste ${TL_HOURS} Stunden · Schiffe fahren nach rechts zum Revier · Zahl = Punkte · grau = Maße geschätzt · lila ? = zu wenig Daten · ★ = hat von euch schon eine 10 bekommen`;
   const onlyUp = data.directions && data.directions.length === 1 && data.directions[0] === 'upstream';
   $('listTitle').textContent = 'Jetzt ins Wasser';
   renderTimelineRevier(); renderListRevier();
@@ -842,7 +850,7 @@ function renderProfile() {
   let ships = '';
   for (const v of data.revierVessels.slice(0, 6)) {
     const x = X(Math.max(x0, Math.min(x1, v.shipOffset_m)));
-    ships += `<path d="M${x - 7} ${top - 2} L${x + 7} ${top - 2} L${x + 4} ${top + 5} L${x - 4} ${top + 5}Z" fill="${lvlColor(ptsLevel(v.points.points))}" opacity=".9"><title>${esc(v.name)} – ${v.shipOffset_m} m</title></path>`;
+    ships += `<path d="M${x - 7} ${top - 2} L${x + 7} ${top - 2} L${x + 4} ${top + 5} L${x - 4} ${top + 5}Z" fill="${shipCol(v)}" opacity=".9"><title>${esc(v.name)} – ${v.shipOffset_m} m</title></path>`;
   }
   const ticks = [-200, -100, 0, 100].map((o) => `<text x="${X(o)}" y="${H - 8}" fill="#8fb0ad" font-size="10" text-anchor="middle">${o > 0 ? '+' : ''}${o} m</text>`).join('');
   const dTicks = [1, 2, 3, 4].filter((d) => d < maxD).map((d) => `<text x="${padL - 5}" y="${Y(d) + 3}" fill="#8fb0ad" font-size="10" text-anchor="end">${d} m</text><line x1="${padL}" x2="${W - padR}" y1="${Y(d)}" y2="${Y(d)}" stroke="#22444d" stroke-width=".6"/>`).join('');
@@ -872,6 +880,7 @@ function passedLine(p) {
   const t = Date.parse(p.passedAt);
   bits.push(t > Date.now() ? 'gerade im Revier' : `${p.uncertain ? 'etwa ' : ''}im Revier um ${fmtTime(p.passedAt)}`);
   if (p.dataPoor) bits.push(`zu wenig Daten (${p.dataPoor.join(', ')}) – trotzdem bewertbar`);
+  else if (p.estimated) bits.push('Maße geschätzt');
   return bits.join(' · ');
 }
 function rateCard(p) {
@@ -1151,8 +1160,7 @@ function renderMap() {
   const forecast = new Map(data.revierVessels.map((v) => [v.mmsi, v]));
   for (const p of data.allPositions) {
     const v = forecast.get(p.mmsi);
-    const lvl = v ? ptsLevel(v.points.points) : 0;
-    const color = v ? lvlColor(lvl) : '#4b6a70';
+    const color = v ? shipCol(v) : '#4a5f9a'; // andere Schiffe: gedecktes Blau (Grau nur für geschätzte)
     const m = L.marker([p.lat, p.lon], { icon: shipIcon(color, p.cog, v ? 26 : 18), zIndexOffset: v ? 1000 : 0 });
     m.bindTooltip(v ? `<b>${esc(v.name)}</b>${v.star ? ' ★' : ''}<br>Revier ${fmtTime(v.revier.entryAt)}–${fmtTime(v.revier.exitAt)} · ${v.points.unrated ? 'zu wenig Daten' : v.points.points + '/10 · ~' + fmtNum(v.wake.heights[0].h, 2) + ' m'}` : esc(p.name ?? 'MMSI ' + p.mmsi));
     m.on('click', () => { if (v) { openMmsi = v.mmsi; renderListRevier(); document.querySelector(`.item[data-mmsi="${v.mmsi}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
