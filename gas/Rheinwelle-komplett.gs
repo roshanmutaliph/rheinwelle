@@ -326,6 +326,19 @@ function tagesStatistik_() {
     if (isFinite(p)) { out.points[wd][h] += p; if (p >= 7) out.good[wd][h]++; }
   });
   Object.keys(tage).forEach(function (k) { out.days[tage[k]]++; });
+  // Wie oft war jede Wochentag-Stunde wirklich abgedeckt (vom ersten Datensatz bis jetzt)?
+  // So zählen angefangene Tage (Start der Sammlung, heute) nur mit den Stunden, die es schon gab.
+  out.covered = leer();
+  if (out.basis.first) {
+    var start = Math.floor(Date.parse(out.basis.first) / 3600000) * 3600000;
+    for (var tt = start; tt <= Date.now(); tt += 3600000) {
+      var dd = new Date(tt), tg = dd.toISOString().slice(0, 10);
+      var o = offs[tg];
+      if (o == null) o = offs[tg] = Number(Utilities.formatDate(new Date(tg + 'T12:00:00Z'), 'Europe/Berlin', 'H')) - 12;
+      var l = new Date(tt + o * 3600000);
+      out.covered[l.getUTCDay()][l.getUTCHours()]++;
+    }
+  }
   out.basis.shipsDistinct = Object.keys(mmsis).length;
   out.basis.rowsAll = vals.length;
   var af = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Anfahrt');
