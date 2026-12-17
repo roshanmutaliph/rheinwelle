@@ -675,6 +675,13 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
    */
   function handleApi(method, path, query = {}, body = {}) {
     if (path === '/api/board') return { status: 200, json: board() };
+    if (path === '/api/woche') {
+      // Wochenmuster aus der Datenbank: Bergfahrer und gute Schiffe je Wochentag und Stunde
+      const now = Date.now();
+      const need = config.sharedRatingsUrl && (query.neu === '1' || now - tm.statsAt > 3600000);
+      const go = need ? fetch(`${config.sharedRatingsUrl}?action=statistik&t=${Math.floor(now / 600000)}`).then((r) => r.json()).then((j) => { if (j?.stats) { tm.stats = j.stats; tm.statsAt = now; } }).catch(() => {}) : Promise.resolve();
+      return go.then(() => ({ status: 200, json: { stats: tm.stats, at: tm.statsAt ? new Date(tm.statsAt).toISOString() : null, demo: config.provider === 'demo' } }));
+    }
     if (path === '/api/morgen') return refreshTomorrow(query.neu === '1').then(() => ({ status: 200, json: tomorrowList() }));
     if (path === '/api/zeitstrahl') return refreshFar(false).then(() => ({ status: 200, json: aheadList(Date.now(), Math.min(8, Math.max(1, Number(query.stunden) || 5))) }));
     if (path === '/api/heute') return refreshFar(query.neu === '1').then(() => ({ status: 200, json: todayList() }));

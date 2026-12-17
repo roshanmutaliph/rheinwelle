@@ -311,6 +311,24 @@
   .sub.est { color: var(--est); }
   .sub.poor { color: #e8c46a; }
   .moon { width: 1em; height: 1em; vertical-align: -0.15em; filter: drop-shadow(0 0 3px rgba(243,227,166,.5)); }
+
+  /* Session-Knopf */
+  .sessbtn { display: block; width: 100%; margin: 0 0 20px; padding: 14px 16px; border-radius: 18px; border: 1px dashed rgba(127,216,201,.55); background: rgba(127,216,201,.08); color: var(--text); font-size: 1.05rem; font-weight: 700; text-align: center; cursor: pointer; }
+  .sessbtn small { display: block; font-weight: 400; font-size: .82rem; color: var(--muted); margin-top: 3px; }
+  .sessbtn.on { border-style: solid; background: linear-gradient(135deg, rgba(127,216,201,.35), rgba(79,195,234,.25)); box-shadow: 0 0 18px rgba(127,216,201,.25); }
+  .sessbox { border: 1px solid rgba(127,216,201,.45); border-radius: 18px; padding: 12px; margin: 0 0 16px; background: rgba(127,216,201,.06); }
+  .sessbox h3 { margin: 2px 0 10px; font-size: 1.05rem; }
+  .skiprow { margin-top: 8px; }
+  .skiprow .skip { padding: 4px 12px; font-size: .8rem; }
+  .linkbtn { background: none; border: 0; color: var(--accent, #7fd8c9); text-decoration: underline; padding: 0; cursor: pointer; font: inherit; }
+  /* unauffällige Links ganz unten */
+  .morelinks { text-align: center; font-size: .82rem; margin: 8px 0 4px; color: var(--muted); }
+  .morelinks a { color: var(--muted); }
+  /* Wochenmuster */
+  table.week { border-collapse: separate; border-spacing: 2px; font-size: .72rem; }
+  table.week th { color: var(--muted); font-weight: 500; padding: 2px 4px; }
+  table.week th small { display: block; font-size: .6rem; opacity: .7; }
+  table.week td { min-width: 26px; height: 26px; text-align: center; border-radius: 5px; color: #0b1d26; font-weight: 650; }
 </style>
 </head>
 <body>
@@ -342,6 +360,8 @@
   <a href="#heute" class="slot none" id="slotMain"><div><div class="k">⏱ Zeitslot des Tages</div><div class="sub">wird berechnet …</div></div></a>
   <a href="#heute" class="cta today" id="ctaToday">🚢 Schiffe Heute<small>Alle Bergfahrer, die heute noch ins Revier kommen – auch im Dunkeln</small></a>
   <a href="#morgen" class="cta today" id="ctaTomorrow" style="background:linear-gradient(135deg,#f2c46d,#d9a441);margin-top:-8px">🌅 Schiffe Morgen<small>Schon unterwegs zwischen Krefeld und Rotterdam · typischer Tag</small></a>
+
+  <button type="button" class="sessbtn" id="sessBtn">🏄 Ich bin auf dem Wasser<small>Tippen beim Reingehen und Rausgehen – danach bewertest du genau die Schiffe deiner Session</small></button>
 
   <section>
     <h2>Zeitstrahl <span id="tlHint">Balkenhöhe = geschätzte Wellenhöhe</span></h2>
@@ -435,6 +455,7 @@
       <a href="#" class="back">← Zurück zur Übersicht</a>
       <h2 style="margin-top:14px">Schiffe der letzten 48 Stunden <span id="histMeta"></span></h2>
       <p class="hint" style="margin:-4px 0 12px">Mit jeder Bewertung hilfst du, die App besser zu machen: Schiffe, die ihr bewertet habt, werden beim nächsten Mal mit euren Punkten angekündigt. <b>0</b> = nichts, <b>10</b> = perfekt.</p>
+      <div id="sessBox"></div>
       <div id="learnBox" class="learn"></div>
       <div class="controls" style="margin:-2px 0 10px"><button type="button" id="histCsvBtn">⬇ Tabelle herunterladen (48 h, mit Punkten)</button></div>
       <div id="histStatus" class="hint" style="margin-bottom:10px"></div>
@@ -452,6 +473,30 @@
       </details>
     </section>
   </div>
+
+  <div id="weekPage" hidden>
+    <section>
+      <a href="#" class="back">← Zurück zur Übersicht</a>
+      <h2 style="margin-top:14px">Wochenmuster <span id="weekMeta"></span></h2>
+      <p class="hint" style="margin:-4px 0 12px">Wann kommen typischerweise die meisten Bergfahrer durchs Revier? Gezählt aus allen Durchfahrten, die der Google-Sammler gespeichert hat – je länger er läuft, desto verlässlicher.</p>
+      <div class="controls" style="margin:0 0 10px">
+        <select id="weekMode"><option value="good" selected>gute Schiffe (ab 7 Punkten)</option><option value="ships">alle Bergfahrer</option></select>
+      </div>
+      <div id="weekGrid" style="overflow-x:auto"></div>
+      <div id="weekBest" class="hint" style="margin-top:10px"></div>
+    </section>
+  </div>
+
+  <div id="communityPage" hidden>
+    <section>
+      <a href="#" class="back">← Zurück zur Übersicht</a>
+      <h2 style="margin-top:14px">Community-Bewertungen <span id="commMeta"></span></h2>
+      <p class="hint" style="margin:-4px 0 12px">Alle Schiffe, die von euch bewertet wurden – die besten oben. Ø = Durchschnitt eurer Bewertungen.</p>
+      <div id="commList" class="log"></div>
+    </section>
+  </div>
+
+  <div class="morelinks"><a href="#community">Community-Bewertungen</a> · <a href="#woche">Wochenmuster</a></div>
 
   <footer>
     Schiffsdaten: <span id="footSrc">–</span> · Pegel: PEGELONLINE (WSV) · Wind: Open-Meteo · Flussachse & Karte: © OpenStreetMap-Mitwirkende ·
@@ -950,6 +995,7 @@ function renderHist() {
     html += rateCard(p);
   }
   $('histList').innerHTML = html || `<div class="empty" style="padding:16px">Noch keine Schiffe gefunden.</div>`;
+  renderSessBox(items);
   const st = histData.status;
   $('histStatus').textContent = st.running ? `Suche weitere Schiffe bei Open Waters … (${st.checked} von ${st.total} geprüft, ${st.found} gefunden)`
     : st.error ? `Nachladen nicht möglich: ${st.error}` : st.finishedAt ? `Liste vollständig geladen. Schiffe, die gerade nicht in der Nähe sind, kann die App nicht mehr finden.` : '';
@@ -1081,12 +1127,18 @@ async function loadTomorrow(force = false) {
 $('tomorrowPage').querySelector('.back').addEventListener('click', (e) => { e.preventDefault(); history.length > 1 && location.hash === '#morgen' ? history.back() : (location.hash = ''); });
 
 async function route() {
-  const page = location.hash === '#bewerten' ? 'rate' : location.hash === '#heute' ? 'today' : location.hash === '#morgen' ? 'tomorrow' : 'main';
+  const page = location.hash === '#bewerten' ? 'rate' : location.hash === '#heute' ? 'today' : location.hash === '#morgen' ? 'tomorrow'
+    : location.hash === '#woche' ? 'week' : location.hash === '#community' ? 'community' : 'main';
   const sub = page === 'rate';
   $('mainView').hidden = page !== 'main';
   $('ratePage').hidden = page !== 'rate';
   $('todayPage').hidden = page !== 'today';
   $('tomorrowPage').hidden = page !== 'tomorrow';
+  $('weekPage').hidden = page !== 'week';
+  $('communityPage').hidden = page !== 'community';
+  document.querySelector('.morelinks').hidden = page === 'week' || page === 'community';
+  if (page === 'week') { clearTimeout(histTimer); clearTimeout(todayTimer); clearTimeout(tmTimer); window.scrollTo(0, 0); loadWeek(); return; }
+  if (page === 'community') { clearTimeout(histTimer); clearTimeout(todayTimer); clearTimeout(tmTimer); window.scrollTo(0, 0); loadCommunity(); return; }
   if (page === 'tomorrow') { clearTimeout(histTimer); clearTimeout(todayTimer); $('tmList').innerHTML = '<div class="empty" style="padding:16px">Suche Bergfahrer zwischen Krefeld und Rotterdam … (dauert beim ersten Mal bis zu 30 Sekunden)</div>'; loadTomorrow(); return; }
   clearTimeout(tmTimer);
   window.scrollTo(0, 0);
@@ -1099,6 +1151,110 @@ async function route() {
   }
   await loadHist();
 }
+
+// ---------------- Session: „Ich bin auf dem Wasser“
+const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ohne Speicher */ } };
+let session = lsGet('rw-session', null); // { start, end }
+const sessionActive = () => !!session?.start && !session.end;
+function renderSessBtn() {
+  const b = $('sessBtn');
+  if (!b) return;
+  b.classList.toggle('on', sessionActive());
+  b.innerHTML = sessionActive()
+    ? `🏄 Session läuft seit ${fmtTime(new Date(session.start).toISOString())} Uhr<small>Tippen, wenn du rausgehst – dann bewertest du die Schiffe deiner Session</small>`
+    : '🏄 Ich bin auf dem Wasser<small>Tippen beim Reingehen und Rausgehen – danach bewertest du genau die Schiffe deiner Session</small>';
+}
+$('sessBtn').addEventListener('click', () => {
+  if (sessionActive()) { session.end = Date.now(); lsSet('rw-session', session); renderSessBtn(); location.hash = '#bewerten'; }
+  else { session = { start: Date.now() }; lsSet('rw-session', session); renderSessBtn(); }
+});
+renderSessBtn();
+const skipKey = (p) => `${p.mmsi}|${p.passedAt}`;
+function renderSessBox(items) {
+  const box = $('sessBox');
+  if (!session?.start || (session.end && Date.now() - session.end > 12 * 3600000)) { box.innerHTML = ''; return; }
+  const from = session.start - 15 * 60000, to = (session.end ?? Date.now()) + 15 * 60000;
+  const skip = new Set(lsGet('rw-skip', []));
+  const mine = items.filter((p) => { const t = Date.parse(p.passedAt); return t >= from && t <= to; });
+  const shown = mine.filter((p) => !skip.has(skipKey(p)));
+  const head = session.end
+    ? `Deine Session ${fmtTime(new Date(session.start).toISOString())}–${fmtTime(new Date(session.end).toISOString())} Uhr`
+    : `Deine Session läuft seit ${fmtTime(new Date(session.start).toISOString())} Uhr`;
+  const cards = shown.map((p) => rateCard(p).replace(/<\/div>\s*$/, `<div class="skiprow"><button type="button" class="skip" data-skip="${esc(skipKey(p))}">nicht erwischt</button></div></div>`)).join('');
+  box.innerHTML = `<div class="sessbox"><h3>🏄 ${head}</h3>
+    ${cards || `<div class="empty" style="padding:10px">${mine.length ? 'Alle Schiffe dieser Session sind erledigt.' : 'Noch keine Durchfahrt in deiner Session erkannt. Der Sammler meldet neue Durchfahrten alle 10 Minuten.'}</div>`}
+    <div class="sub" style="margin-top:6px">Gezählt werden Schiffe 15 Minuten vor bis 15 Minuten nach deiner Session. „nicht erwischt“ blendet ein Schiff hier aus, ohne es zu bewerten.${session.end ? ' <button type="button" class="linkbtn" id="sessClear">Session schließen</button>' : ''}</div></div>`;
+}
+$('sessBox').addEventListener('click', (ev) => {
+  const sk = ev.target.closest('button[data-skip]');
+  if (sk) { const s = lsGet('rw-skip', []); s.push(sk.dataset.skip); lsSet('rw-skip', s.slice(-300)); renderSessBox(histData.items); return; }
+  if (ev.target.closest('#sessClear')) { session = null; lsSet('rw-session', null); renderSessBtn(); $('sessBox').innerHTML = ''; return; }
+  onRateClick(ev);
+});
+
+// ---------------- Wochenmuster
+const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+let weekData = null;
+async function loadWeek() {
+  $('weekGrid').innerHTML = '<div class="empty" style="padding:16px">Lade Daten aus der Datenbank …</div>';
+  weekData = await (await fetch('/api/woche', { cache: 'no-store' })).json().catch(() => null);
+  renderWeek();
+}
+function renderWeek() {
+  const st = weekData?.stats;
+  if (!st) { $('weekGrid').innerHTML = `<div class="empty" style="padding:16px">${weekData?.demo ? 'Im Demo-Modus gibt es kein Wochenmuster.' : 'Noch keine Daten aus der Datenbank.'}</div>`; return; }
+  const mode = $('weekMode').value;
+  const totalDays = st.days.reduce((a, b) => a + b, 0);
+  $('weekMeta').textContent = `${totalDays} ${totalDays === 1 ? 'Tag' : 'Tage'} Daten`;
+  const H0 = 5, H1 = 23;
+  const val = (wdJs, h) => (st.days[wdJs] ? st[mode][wdJs][h] / st.days[wdJs] : null); // wdJs: 0 = Sonntag
+  let max = 0;
+  for (let w = 0; w < 7; w++) for (let h = H0; h <= H1; h++) max = Math.max(max, val(w, h) ?? 0);
+  let html = '<table class="week"><tr><th></th>' + Array.from({ length: H1 - H0 + 1 }, (_, i) => `<th>${H0 + i}</th>`).join('') + '</tr>';
+  let best = null;
+  for (let i = 0; i < 7; i++) {
+    const w = (i + 1) % 7; // Mo … So
+    html += `<tr><th>${WD[i]}<small>${st.days[w]}×</small></th>`;
+    for (let h = H0; h <= H1; h++) {
+      const v = val(w, h);
+      const a = v == null || !max ? 0 : v / max;
+      if (v != null && (!best || v > best.v)) best = { v, w: i, h };
+      html += `<td title="${WD[i]} ${h}–${h + 1} Uhr: ${v == null ? 'keine Daten' : fmtNum(v, 1) + (mode === 'good' ? ' gute Schiffe' : ' Bergfahrer') + ' pro Tag'}" style="background:rgba(255,155,94,${(0.08 + a * 0.85).toFixed(2)})">${v ? fmtNum(v, v < 10 ? 1 : 0) : ''}</td>`;
+    }
+    html += '</tr>';
+  }
+  $('weekGrid').innerHTML = html + '</table>';
+  $('weekBest').innerHTML = best && best.v > 0
+    ? `Am meisten los: <b>${WD[best.w]} ${best.h}–${best.h + 1} Uhr</b> (Ø ${fmtNum(best.v, 1)} pro Tag). Zahlen = Schiffe pro Stunde, gemittelt über die gesammelten Tage dieses Wochentags.${totalDays < 14 ? ' Noch wenige Tage – das Muster wird mit jeder Woche genauer.' : ''}`
+    : 'Noch zu wenig Daten für ein Muster.';
+}
+$('weekMode').addEventListener('change', renderWeek);
+$('weekPage').querySelector('.back').addEventListener('click', (e) => { e.preventDefault(); history.length > 1 && location.hash === '#woche' ? history.back() : (location.hash = ''); });
+
+// ---------------- Community-Bewertungen
+async function loadCommunity() {
+  $('commList').innerHTML = '<div class="empty" style="padding:16px">Lade Bewertungen …</div>';
+  await fetch('/api/abgleich', { method: 'POST' }).catch(() => {});
+  const j = await (await fetch('/api/bewertungen', { cache: 'no-store' })).json().catch(() => ({ entries: [] }));
+  const by = new Map();
+  for (const e of j.entries ?? []) {
+    const g = by.get(e.mmsi) ?? { mmsi: e.mmsi, name: e.name, group: e.group, pts: [], last: '' };
+    g.pts.push(e.points);
+    if ((e.passedAt ?? '') > g.last) { g.last = e.passedAt ?? ''; g.name = e.name || g.name; g.group = e.group || g.group; }
+    by.set(e.mmsi, g);
+  }
+  const ships = [...by.values()].map((g) => ({ ...g, avg: g.pts.reduce((a, b) => a + b, 0) / g.pts.length, star: g.pts.includes(10) }))
+    .sort((a, b) => b.avg - a.avg || b.pts.length - a.pts.length);
+  $('commMeta').textContent = ships.length ? `${ships.length} Schiffe · ${(j.entries ?? []).length} Bewertungen` : '';
+  $('commList').innerHTML = ships.map((s, i) => `<div class="cand rated">
+      <div><b>${i + 1}. ${esc(s.name || s.mmsi)}</b>${s.star ? ' <span class="star" title="hat von euch schon eine 10 bekommen">★</span>' : ''}
+        <div class="sub">${esc(s.group || '')}${s.last ? ` · zuletzt ${dayLabel(Date.parse(s.last))}` : ''} · ${s.pts.length}× bewertet${s.pts.length > 1 ? ` (${s.pts.join(', ')})` : ''}</div></div>
+      <span class="myp" style="color:${lvlColor(ptsLevel(Math.round(s.avg)))}">Ø ${fmtNum(s.avg, s.avg % 1 ? 1 : 0)}</span>
+    </div>`).join('') || '<div class="empty" style="padding:16px">Noch keine Bewertungen.</div>';
+}
+$('communityPage').querySelector('.back').addEventListener('click', (e) => { e.preventDefault(); history.length > 1 && location.hash === '#community' ? history.back() : (location.hash = ''); });
+
 window.addEventListener('hashchange', route);
 $('ratePage').querySelector('.back').addEventListener('click', (e) => { e.preventDefault(); history.length > 1 && location.hash === '#bewerten' ? history.back() : (location.hash = ''); });
 
