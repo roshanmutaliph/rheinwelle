@@ -509,7 +509,8 @@ function shipLine(v) {
 const ptsText = (v) => (v.points?.unrated ? '?' : v.points.points);
 const hText = (v, h) => (v.points?.unrated || h == null ? '?' : fmtNum(h, 2) + ' m');
 const poorLine = (v) => (v.points?.unrated ? `<div class="sub poor">zu wenig Daten${v.dataPoor ? ' (' + esc(v.dataPoor.join(', ')) + ')' : ''} · trotzdem bewertbar</div>`
-  : v.points?.foiler ? `<div class="sub poor">nicht berechenbar${v.dataPoor ? ' (' + esc(v.dataPoor.join(', ')) + ')' : ''} · Punkte aus eurer Bewertung${v.points.adjust ? ` (${v.points.adjust > 0 ? '+' : ''}${fmtNum(v.points.adjust)} wegen Tiefgang/Tempo)` : ''}</div>` : '');
+  : v.points?.foiler ? `<div class="sub poor">nicht berechenbar${v.dataPoor ? ' (' + esc(v.dataPoor.join(', ')) + ')' : ''} · Punkte aus eurer Bewertung${v.points.adjust ? ` (${v.points.adjust > 0 ? '+' : ''}${fmtNum(v.points.adjust)} wegen Tiefgang/Tempo)` : ''}</div>` : '')
+  + (v.timingNote ? `<div class="sub poor">${esc(v.timingNote)}</div>` : '');
 const passMin = (v, min) => v.points.unrated || v.points.points >= min;
 // Mond für „nach Sonnenuntergang“ – selbst gezeichnet, damit er auf jedem Handy gleich aussieht
 const MOON = '<svg class="moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 1.4A6.8 6.8 0 1 0 14.6 11 5.6 5.6 0 0 1 10.6 1.4z" fill="#f3e3a6"/></svg>';
@@ -1010,7 +1011,7 @@ function renderToday() {
         <div class="t num">${inside ? 'jetzt' : 'ca. ' + fmtTime(v.revier.entryAt)}<small>${inside ? 'im Revier bis ' + fmtTime(v.revier.exitAt) : `in ${c.big} ${c.unit} · ±${v.etaPlusMinusMin} min`}</small></div>
         <div><div class="name">${esc(v.name)}${starTag(v)}${best.includes(v.mmsi) && v.points.points >= 7 ? ' <span class="tag">Top heute</span>' : ''}${v.dark ? ` <span class="tag" title="nach Sonnenuntergang">${MOON} dunkel</span>` : ''} ${endsTag(v)}</div>
           <div class="sub">${esc(shipLine(v))}</div>
-          <div class="sub num">${inside ? 'gerade im Revier' : esc(where)} · jetzt ${fmtNum(v.sogKnots * 1.852)} km/h${v.stwSource?.n ? ` · im Revier üblich ${fmtNum(v.stwSource.typicalKnots * 1.852)} km/h durchs Wasser (${v.stwSource.n}×)` : ''}</div></div>
+          <div class="sub num">${inside ? 'gerade im Revier' : esc(where)} · jetzt ${fmtNum(v.sogKnots * 1.852)} km/h${v.stwSource?.n ? ` · im Revier üblich ${fmtNum(v.stwSource.typicalKnots * 1.852)} km/h durchs Wasser (${v.stwSource.n}×)` : ''}</div>${poorLine(v)}</div>
         <div class="w"><b class="num">${hText(v, v.wake.heights[0].h)}</b><br>${ptsBadge(v, 'margin-top:4px;display:inline-block')}</div>
       </div>`;
     }).join('');
