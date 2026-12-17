@@ -290,7 +290,7 @@ function tagesStatistik_() {
 
 // ---------------- Anfahrt: Tempo der Bergfahrer auf dem Weg zum Revier --------------------
 var AF_BLATT = 'Anfahrt';
-var AF_TAGE = 7; // so lange bleiben die Meldungen stehen
+var AF_TAGE = 7; // so lange bleiben die Meldungen im Blatt „Anfahrt“ – ältere wandern ins Monats-Archiv (nichts wird gelöscht)
 
 function afBlatt_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -307,7 +307,7 @@ function afBlatt_() {
 }
 function afZeit_(v) { return v instanceof Date ? v.toISOString() : String(v); }
 
-/** Neue Meldungen anhängen (doppelte weglassen), Zeilen älter als AF_TAGE löschen. */
+/** Neue Meldungen anhängen (doppelte weglassen), Zeilen älter als AF_TAGE ins Monats-Archiv verschieben. */
 async function anfahrtSammeln_() {
   var rows = await Rheinwelle.approach({});
   var sh = afBlatt_();
@@ -327,10 +327,50 @@ async function anfahrtSammeln_() {
     var zeiten = sh.getRange(2, 9, Math.min(last - 1, 5000), 1).getValues();
     var alt = 0;
     while (alt < zeiten.length && afZeit_(zeiten[alt][0]) < grenze) alt++;
-    if (alt > 0) sh.deleteRows(2, alt);
+    if (alt > 0) {
+      // erst ins Archiv kopieren, dann hier entfernen – nichts geht verloren
+      var altRows = sh.getRange(2, 1, alt, n).getValues();
+      afArchivieren_(altRows);
+      sh.deleteRows(2, alt);
+    }
   }
   CacheService.getScriptCache().remove('anfahrt');
   return 'Anfahrt: ' + neu.length + ' neue Meldungen von ' + rows.length + ' Bergfahrern';
+}
+
+/**
+ * Archiv: eine Tabelle je Monat im Drive-Ordner „Rheinwelle“, z. B. „Rheinwelle Anfahrt-Archiv 2026-12“.
+ * So bleibt die Haupttabelle schnell, und alle Meldungen bleiben dauerhaft erhalten
+ * (eine Google-Tabelle fasst höchstens 10 Mio. Zellen – ein Monat sind etwa 0,7 Mio.).
+ */
+function afArchivieren_(rows) {
+  var props = PropertiesService.getScriptProperties();
+  var proMonat = {};
+  rows.forEach(function (r) { var m = afZeit_(r[8]).slice(0, 7); (proMonat[m] = proMonat[m] || []).push(r); });
+  Object.keys(proMonat).forEach(function (monat) {
+    var key = 'afArchiv_' + monat, id = props.getProperty(key), ss = null;
+    if (id) { try { ss = SpreadsheetApp.openById(id); } catch (e) { ss = null; } }
+    if (!ss) {
+      var name = 'Rheinwelle Anfahrt-Archiv ' + monat;
+      var eltern = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId()).getParents();
+      var ordner = eltern.hasNext() ? eltern.next() : DriveApp.getRootFolder();
+      var it = ordner.getFilesByName(name);
+      if (it.hasNext()) ss = SpreadsheetApp.openById(it.next().getId());
+      else {
+        ss = SpreadsheetApp.create(name);
+        DriveApp.getFileById(ss.getId()).moveTo(ordner);
+        var s0 = ss.getSheets()[0];
+        s0.setName('Anfahrt');
+        s0.appendRow(Rheinwelle.APPROACH_COLUMNS);
+        s0.setFrozenRows(1);
+        s0.getRange('I:I').setNumberFormat('@');
+      }
+      props.setProperty(key, ss.getId());
+    }
+    var sh = ss.getSheetByName('Anfahrt') || ss.getSheets()[0];
+    var werte = proMonat[monat].map(function (r) { var c = r.slice(); c[8] = afZeit_(c[8]); return c; });
+    sh.getRange(sh.getLastRow() + 1, 1, werte.length, werte[0].length).setValues(werte);
+  });
 }
 
 /** Meldungen der letzten Stunden je Schiff: { mmsi: [[t(ms), km, sog kn], …] } */

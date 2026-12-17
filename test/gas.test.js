@@ -50,6 +50,10 @@ for (const mode of ['direkt', 'starter']) test(`Apps-Script-Sammler schreibt Ber
     getRange: (a, b, n, m) => ({ setFontWeight() {}, setNumberFormat() {}, sort() {}, setValues: (vals) => { assert.equal(a, rows.length + 1); rows.push(...vals); } }),
   };
   const afRows = [];
+  const archRows = [];
+  const archSheet = { setName() {}, appendRow: (r) => archRows.push(r), setFrozenRows() {}, getLastRow: () => archRows.length,
+    getRange: () => ({ setNumberFormat() {}, setValues: (v) => archRows.push(...v) }) };
+  const archSS = { getId: () => 'arch', getSheets: () => [archSheet], getSheetByName: () => archSheet };
   const afSheet = {
     getLastRow: () => afRows.length, appendRow: (r) => afRows.push(r), setFrozenRows() {}, deleteRows() {},
     getRange: () => ({ setFontWeight() {}, setNumberFormat() {}, getValues: () => [], setValues: (vals) => afRows.push(...vals) }),
@@ -61,8 +65,8 @@ for (const mode of ['direkt', 'starter']) test(`Apps-Script-Sammler schreibt Ber
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (text) => ({ text, setMimeType() { return this; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ setProperty: (k, v) => { props[k] = v; }, getProperty: (k) => props[k] ?? null }) },
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'x', getSheetByName: (n) => (n === 'Durchfahrten' ? sheet : n === 'Bewertungen' ? bwSheet : n === 'Anfahrt' && afRows.length ? afSheet : null), insertSheet: (n) => (n === 'Anfahrt' ? afSheet : sheet), getSheets: () => [sheet], deleteSheet() {} }) },
-    DriveApp: { getFileById: (id) => (id === 'code' ? codeFile : { getParents: () => ({ hasNext: () => false }), moveTo() {} }), getRootFolder: () => ({ getId: () => 'root', getFilesByName: (n) => ({ hasNext: () => true, next: () => (n === 'rheinwelle-code.js' ? codeFile : fileObj) }), getFoldersByName: () => ({ hasNext: () => false }), createFolder: () => ({}) }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getId: () => 'x', getSheetByName: (n) => (n === 'Durchfahrten' ? sheet : n === 'Bewertungen' ? bwSheet : n === 'Anfahrt' && afRows.length ? afSheet : null), insertSheet: (n) => (n === 'Anfahrt' ? afSheet : sheet), getSheets: () => [sheet], deleteSheet() {} }), create: () => archSS, openById: (id) => (id === 'arch' ? archSS : null) },
+    DriveApp: { getFileById: (id) => (id === 'code' ? codeFile : { getParents: () => ({ hasNext: () => false }), moveTo() {} }), getRootFolder: () => ({ getId: () => 'root', getFilesByName: (n) => ({ hasNext: () => !String(n).startsWith('Rheinwelle Anfahrt-Archiv'), next: () => (n === 'rheinwelle-code.js' ? codeFile : fileObj) }), getFoldersByName: () => ({ hasNext: () => false }), createFolder: () => ({}) }) },
     ScriptApp: { getProjectTriggers: () => triggers, deleteTrigger() {}, newTrigger: (fn) => ({ timeBased: () => ({ everyHours: (h) => ({ create: () => triggers.push({ fn, h, getHandlerFunction: () => fn }) }), everyMinutes: (m) => ({ create: () => triggers.push({ fn, m, getHandlerFunction: () => fn }) }) }) }) },
   });
   const fileObj = { getBlob: () => ({ getDataAsString: () => file }), setContent: (s) => { file = s; } };
@@ -91,6 +95,12 @@ for (const mode of ['direkt', 'starter']) test(`Apps-Script-Sammler schreibt Ber
   assert.equal(rows.length, 3);
   assert.ok(JSON.parse(file).punkteskala, 'Punkteskala wird gespeichert');
   assert.equal(afRows[0]?.[4], 'Rhein-km', 'Blatt „Anfahrt“ mit Kopfzeile');
+  if (mode === 'direkt') {
+    // alte Anfahrt-Meldungen wandern ins Monats-Archiv statt gelöscht zu werden
+    vm.runInContext("afArchivieren_([[new Date(), '08:00', 'ALT', '211000001', 700, 11, 2.5, '', '2026-11-30T07:00:00.000Z']])", ctx);
+    assert.equal(archRows[0][4], 'Rhein-km', 'Archiv hat Kopfzeile');
+    assert.equal(archRows[1][2], 'ALT', 'alte Meldung im Archiv');
+  }
   if (mode === 'starter') {
     assert.ok(codeText.length > 50000, 'Code-Kopie in Drive');
     // Web-App läuft aus dem Zwischenspeicher
