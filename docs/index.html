@@ -306,6 +306,7 @@
   .timeline .tship b .tstar { font-style: normal; color: #ffd24a; margin-right: 1px; }
   .badge.unrated { background: rgba(159,179,181,.18); color: #cfdcdd; border: 1px dashed rgba(207,220,221,.5); min-width: 2.4em; text-align: center; }
   .sub.poor { color: #e8c46a; }
+  .moon { width: 1em; height: 1em; vertical-align: -0.15em; filter: drop-shadow(0 0 3px rgba(243,227,166,.5)); }
 </style>
 </head>
 <body>
@@ -454,7 +455,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.19.2"></script>
+<script src="app.js?v=3.19.3"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -511,6 +512,8 @@ const hText = (v, h) => (v.points?.unrated || h == null ? '?' : fmtNum(h, 2) + '
 const poorLine = (v) => (v.points?.unrated ? `<div class="sub poor">zu wenig Daten${v.dataPoor ? ' (' + esc(v.dataPoor.join(', ')) + ')' : ''} · trotzdem bewertbar</div>`
   : v.points?.foiler ? `<div class="sub poor">nicht berechenbar${v.dataPoor ? ' (' + esc(v.dataPoor.join(', ')) + ')' : ''} · Punkte aus eurer Bewertung${v.points.adjust ? ` (${v.points.adjust > 0 ? '+' : ''}${fmtNum(v.points.adjust)} wegen Tiefgang/Tempo)` : ''}</div>` : '');
 const passMin = (v, min) => v.points.unrated || v.points.points >= min;
+// Mond für „nach Sonnenuntergang“ – selbst gezeichnet, damit er auf jedem Handy gleich aussieht
+const MOON = '<svg class="moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 1.4A6.8 6.8 0 1 0 14.6 11 5.6 5.6 0 0 1 10.6 1.4z" fill="#f3e3a6"/></svg>';
 // ★ = hat von euch schon einmal eine 10 bekommen
 const starTag = (v) => (v?.star ? ' <span class="star" title="Dieses Schiff hat von euch schon einmal eine 10 bekommen">★</span>' : '');
 // Hält der Bergfahrer laut AIS-Ziel schon vor dem Revier?
@@ -1006,7 +1009,7 @@ function renderToday() {
       const where = v.distanceKm > 1 ? `noch ${fmtNum(v.distanceKm, 0)} km · bei ${placeAt(v.revier.entryKm + v.distanceKm)}` : 'kurz vor dem Revier';
       return `<div class="tday ${best.includes(v.mmsi) && v.points.points >= 7 ? 'top' : ''}" style="${ridesThrough(v) ? '' : 'opacity:.55'}">
         <div class="t num">${inside ? 'jetzt' : 'ca. ' + fmtTime(v.revier.entryAt)}<small>${inside ? 'im Revier bis ' + fmtTime(v.revier.exitAt) : `in ${c.big} ${c.unit} · ±${v.etaPlusMinusMin} min`}</small></div>
-        <div><div class="name">${esc(v.name)}${starTag(v)}${best.includes(v.mmsi) && v.points.points >= 7 ? ' <span class="tag">Top heute</span>' : ''}${v.dark ? ' <span class="tag" title="nach Sonnenuntergang">🌙 dunkel</span>' : ''} ${endsTag(v)}</div>
+        <div><div class="name">${esc(v.name)}${starTag(v)}${best.includes(v.mmsi) && v.points.points >= 7 ? ' <span class="tag">Top heute</span>' : ''}${v.dark ? ` <span class="tag" title="nach Sonnenuntergang">${MOON} dunkel</span>` : ''} ${endsTag(v)}</div>
           <div class="sub">${esc(shipLine(v))}</div>
           <div class="sub num">${inside ? 'gerade im Revier' : esc(where)} · jetzt ${fmtNum(v.sogKnots * 1.852)} km/h${v.stwSource?.n ? ` · im Revier üblich ${fmtNum(v.stwSource.typicalKnots * 1.852)} km/h durchs Wasser (${v.stwSource.n}×)` : ''}</div></div>
         <div class="w"><b class="num">${hText(v, v.wake.heights[0].h)}</b><br>${ptsBadge(v, 'margin-top:4px;display:inline-block')}</div>
