@@ -331,6 +331,18 @@
   .basis h3 { margin: 0 0 6px; font-size: .95rem; color: var(--text); }
   .basis ul { margin: 0; padding-left: 18px; } .basis li { margin: 4px 0; }
   .basis b { color: var(--text); font-weight: 600; }
+  .sessbtn.long { border-color: #ff9b5e; background: rgba(255,155,94,.18); box-shadow: 0 0 18px rgba(255,155,94,.3); }
+  .wspdlg { position: fixed; inset: 0; z-index: 3000; background: rgba(5,14,17,.72); display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
+  .wspdlg[hidden] { display: none; }
+  .wspbox { width: min(520px, 100%); background: #13262b; border: 1px solid rgba(127,216,201,.35); border-radius: 20px; padding: 16px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .wspbox h3 { margin: 0 0 10px; }
+  .wspform { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 10px; }
+  .wspform label { display: grid; gap: 3px; font-size: .82rem; color: var(--muted); }
+  .wspform input { font: inherit; font-size: 1rem; padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.15); background: #0e1d21; color: var(--text); }
+  .wsptext { padding: 10px 12px; border-radius: 12px; background: rgba(127,216,201,.08); font-size: .95rem; margin-bottom: 12px; }
+  .wspcall { display: block; text-align: center; margin-bottom: 10px; }
+  .wspcall.off { opacity: .5; }
+  .wsprow { display: flex; gap: 8px; margin-bottom: 8px; } .wsprow button { flex: 1; }
 </style>
 </head>
 <body>
@@ -363,7 +375,8 @@
   <a href="#heute" class="cta today" id="ctaToday">🚢 Schiffe Heute<small>Alle Bergfahrer, die heute noch ins Revier kommen – auch im Dunkeln</small></a>
   <a href="#morgen" class="cta today" id="ctaTomorrow" style="background:linear-gradient(135deg,#f2c46d,#d9a441);margin-top:-8px">🌅 Schiffe Morgen<small>Schon unterwegs zwischen Krefeld und Rotterdam · typischer Tag</small></a>
 
-  <button type="button" class="sessbtn" id="sessBtn">🏄 Ich bin auf dem Wasser<small>Tippen beim Reingehen und Rausgehen – danach bewertest du genau die Schiffe deiner Session</small></button>
+  <button type="button" class="sessbtn" id="sessBtn">🏄 Ich bin auf dem Wasser<small>Tippen beim Reingehen und Rausgehen – mit An- und Abmeldung bei der Wasserschutzpolizei</small></button>
+  <div id="wspDlg" class="wspdlg" hidden></div>
 
   <section>
     <h2>Zeitstrahl <span id="tlHint">Balkenhöhe = geschätzte Wellenhöhe</span></h2>
@@ -507,7 +520,7 @@
   </footer>
 </div>
 
-<script src="app.js?v=3.20.6"></script>
+<script src="app.js?v=3.21.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -1164,15 +1177,59 @@ const sessionActive = () => !!session?.start && !session.end;
 function renderSessBtn() {
   const b = $('sessBtn');
   if (!b) return;
+  const long = sessionActive() && Date.now() - session.start > 3 * 3600000;
   b.classList.toggle('on', sessionActive());
+  b.classList.toggle('long', long);
   b.innerHTML = sessionActive()
-    ? `🏄 Session läuft seit ${fmtTime(new Date(session.start).toISOString())} Uhr<small>Tippen, wenn du rausgehst – dann bewertest du die Schiffe deiner Session</small>`
-    : '🏄 Ich bin auf dem Wasser<small>Tippen beim Reingehen und Rausgehen – danach bewertest du genau die Schiffe deiner Session</small>';
+    ? `🏄 Session läuft seit ${fmtTime(new Date(session.start).toISOString())} Uhr<small>${long ? 'Schon über 3 Stunden – noch auf dem Wasser? Abmelden bei der Wasserschutzpolizei nicht vergessen!' : 'Tippen, wenn du rausgehst – Abmelden bei der Wasserschutzpolizei, dann Schiffe bewerten'}</small>`
+    : '🏄 Ich bin auf dem Wasser<small>Tippen beim Reingehen und Rausgehen – mit An- und Abmeldung bei der Wasserschutzpolizei</small>';
 }
-$('sessBtn').addEventListener('click', () => {
-  if (sessionActive()) { session.end = Date.now(); lsSet('rw-session', session); renderSessBtn(); location.hash = '#bewerten'; }
-  else { session = { start: Date.now() }; lsSet('rw-session', session); renderSessBtn(); }
-});
+// An- und Abmelden bei der Wasserschutzpolizei: Die App wählt die Nummer vor und zeigt, was zu sagen ist.
+// Anrufen müsst ihr selbst – eine automatische Meldung könnte unbemerkt scheitern.
+function wspDialog(mode) {
+  const w = lsGet('rw-wsp', { tel: '', persons: 1, mobile: '' });
+  const anmelden = mode === 'start';
+  const dlg = $('wspDlg');
+  const telHref = (w.tel || '').replace(/[^0-9+]/g, '');
+  const sayText = (w) => anmelden
+    ? `„Hallo, ich melde ${w.persons || 1} ${Number(w.persons) === 1 ? 'Person' : 'Personen'} zum Foilen auf dem Rhein an: Niehler Hafen, Rhein-km 693 bis 695,8. Erreichbar unter ${w.mobile || '…'}.“`
+    : `„Hallo, ich melde ${w.persons || 1} ${Number(w.persons) === 1 ? 'Person' : 'Personen'} vom Rhein ab: Niehler Hafen, Rhein-km 693 bis 695,8 – wir sind wieder an Land. Handynummer ${w.mobile || '…'}.“`;
+  const text = sayText(w);
+  dlg.innerHTML = `<div class="wspbox">
+    <h3>${anmelden ? 'Bei der Wasserschutzpolizei anmelden' : 'Bei der Wasserschutzpolizei abmelden'}</h3>
+    <div class="wspform">
+      <label>Nummer der Wache <input id="wspTel" type="tel" value="${esc(w.tel || '')}" placeholder="Telefonnummer eintragen"></label>
+      <label>Personen <input id="wspPers" type="number" min="1" max="20" value="${esc(String(w.persons || 1))}"></label>
+      <label>Eure Handynummer <input id="wspMob" type="tel" value="${esc(w.mobile || '')}" placeholder="für Rückfragen"></label>
+    </div>
+    <div class="wsptext" id="wspText">${esc(text)}</div>
+    <a class="cta wspcall${telHref ? '' : ' off'}" id="wspCall" href="${telHref ? 'tel:' + esc(telHref) : '#'}">📞 ${anmelden ? 'Anrufen und Session starten' : 'Anrufen und Session beenden'}</a>
+    <div class="wsprow"><button type="button" id="wspNoCall">${anmelden ? 'Ohne Anruf starten' : 'Ohne Anruf beenden'}</button><button type="button" id="wspCancel">Abbrechen</button></div>
+    <div class="sub">Die Angaben bleiben nur auf diesem Handy gespeichert. Die App ersetzt nicht den Anruf – ${anmelden ? 'meldet euch bitte wie gewohnt an.' : 'vergesst das Abmelden nicht, sonst wird womöglich nach euch gesucht.'}</div>
+  </div>`;
+  dlg.hidden = false;
+  const save = () => {
+    const nw = { tel: $('wspTel').value.trim(), persons: Math.max(1, Number($('wspPers').value) || 1), mobile: $('wspMob').value.trim() };
+    lsSet('rw-wsp', nw);
+    const h = nw.tel.replace(/[^0-9+]/g, '');
+    $('wspCall').href = h ? 'tel:' + h : '#';
+    $('wspCall').classList.toggle('off', !h);
+    $('wspText').textContent = sayText(nw);
+    return nw;
+  };
+  ['wspTel', 'wspPers', 'wspMob'].forEach((id) => $(id).addEventListener('input', save));
+  const done = () => {
+    dlg.hidden = true;
+    if (anmelden) { session = { start: Date.now() }; lsSet('rw-session', session); renderSessBtn(); }
+    else { session.end = Date.now(); lsSet('rw-session', session); renderSessBtn(); location.hash = '#bewerten'; }
+  };
+  $('wspCall').addEventListener('click', (e) => { const nw = save(); if (!nw.tel) { e.preventDefault(); $('wspTel').focus(); return; } setTimeout(done, 300); });
+  $('wspNoCall').addEventListener('click', done);
+  $('wspCancel').addEventListener('click', () => { save(); dlg.hidden = true; });
+}
+$('sessBtn').addEventListener('click', () => wspDialog(sessionActive() ? 'end' : 'start'));
+// Erinnerung: lange Session → ans Abmelden denken
+setInterval(renderSessBtn, 60000);
 renderSessBtn();
 function renderSessBox(items) {
   const box = $('sessBox');
