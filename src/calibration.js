@@ -18,7 +18,7 @@ export function windAgainstFlow(windKmh, windDirDeg, flowBearing) {
 }
 
 /** Merkmale, auf die gleiche Größenordnung gebracht; fehlend → 0 (= Durchschnitt). */
-export function features({ modelPoints, stwKnots, draught, gaugeCm, windAgainstKmh }) {
+export function features({ modelPoints, stwKnots, draught, gaugeCm, windAgainstKmh, length }) {
   const z = (v, mean, sd) => (v == null || !Number.isFinite(Number(v)) ? 0 : Math.max(-3, Math.min(3, (Number(v) - mean) / sd)));
   return [
     1,
@@ -27,9 +27,10 @@ export function features({ modelPoints, stwKnots, draught, gaugeCm, windAgainstK
     z(draught, 2, 0.7), // Tiefgang / Beladung
     z(gaugeCm, 300, 150), // Pegel Köln
     z(windAgainstKmh, 0, 15), // Wind gegen die Strömung
+    z(draught != null && length ? (100 * draught) / length : null, 2.4, 0.8), // Form: Tiefgang ÷ Länge (kurz + tief)
   ];
 }
-export const FEATURE_NAMES = ['allgemein', 'Rechnung', 'Tempo', 'Tiefgang', 'Pegel', 'Wind'];
+export const FEATURE_NAMES = ['allgemein', 'Rechnung', 'Tempo', 'Tiefgang', 'Pegel', 'Wind', 'Form'];
 
 function solve(A, b) {
   const n = b.length, M = A.map((r, i) => [...r, b[i]]);
@@ -58,10 +59,10 @@ export class Calibration {
     const rows = entries.filter((e) => Number.isInteger(e.points) && (e.modelPointsRaw ?? e.modelPoints) != null);
     this.n = rows.length;
     if (rows.length < MIN_RATINGS) { this.weights = null; return this; }
-    const d = 6, A = Array.from({ length: d }, () => new Array(d).fill(0)), b = new Array(d).fill(0);
+    const d = 7, A = Array.from({ length: d }, () => new Array(d).fill(0)), b = new Array(d).fill(0);
     for (const e of rows) {
       const mp = e.modelPointsRaw ?? e.modelPoints;
-      const x = features({ modelPoints: mp, stwKnots: e.stwKnots, draught: e.draught, gaugeCm: e.gaugeCm, windAgainstKmh: e.windAgainstKmh });
+      const x = features({ modelPoints: mp, stwKnots: e.stwKnots, draught: e.draught, gaugeCm: e.gaugeCm, windAgainstKmh: e.windAgainstKmh, length: e.length });
       const y = e.points - mp;
       for (let i = 0; i < d; i++) { b[i] += x[i] * y; for (let j = 0; j < d; j++) A[i][j] += x[i] * x[j]; }
     }

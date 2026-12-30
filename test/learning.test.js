@@ -90,3 +90,12 @@ test('Zu wenig Daten: eure Bewertung gilt, höchstens ±1 je nach Tiefgang und T
   assert.equal(r.foilerBased('211741770', { draught: 0.8, sogKnots: 3 }).points, 8); // höchstens −1
   assert.equal(r.foilerBased('999', {}), null);
 });
+
+import { formFactor } from '../src/model.js';
+test('Formfaktor: kurz und tief → mehr Heckwelle, lang und schlank → weniger', () => {
+  assert.equal(formFactor(2.42, 110).toFixed(2), '1.00');
+  assert.ok(formFactor(3, 70) > 1.25);       // 70 m × 3 m
+  assert.ok(formFactor(3, 170) < 0.9);       // 170 m × 3 m
+  assert.equal(formFactor(1.8, 135), 0.8);   // Flusskreuzfahrt: Untergrenze
+  assert.equal(formFactor(null, 110), 1);
+});

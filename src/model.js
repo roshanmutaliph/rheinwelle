@@ -180,6 +180,19 @@ export function fCrit(ratio) {
 }
 
 /** Einflussbreite b_E nach BAW. */
+/**
+ * Formfaktor für die Heckwelle (Rumpfform, nicht im AIS): kurze, tief liegende Schiffe sind meist
+ * kastenförmig mit stumpfem Heck und machen eine kurze, steile Welle; lange, schlanke Schiffe
+ * (moderne Frachter, Flusskreuzfahrt, lange Schubverbände) eine flachere.
+ * Maß: Tiefgang ÷ Länge. Bezug 2,2 % (z. B. 110 m × 2,4 m) = Faktor 1. Vorsichtig begrenzt auf 0,8–1,35,
+ * eure Bewertungen justieren über die Lernkorrektur nach.
+ */
+export function formFactor(T, L) {
+  if (!Number.isFinite(T) || !Number.isFinite(L) || L <= 0) return 1;
+  const r = T / L, r0 = 0.022;
+  return clamp(1 + 0.6 * (r - r0) / r0, 0.8, 1.35);
+}
+
 export function influenceWidth(L, B) {
   return 1.6 * (L + 1.75 * B);
 }
@@ -307,7 +320,8 @@ export function waveAtSpot(p, profile, gaugeCm, m) {
   const ksSek = dSpot > 0.05 ? shoaling(periodSek, dRef, dSpot) : 1;
   const ksHeck = dSpot > 0.05 && dSpot < dRef ? clamp(Math.pow(dRef / dSpot, 0.25), 1, 1.6) : 1; // Green
   const sek = sekDeep * ksSek;
-  const heck = heckDeep * ksHeck;
+  const form = p.form ?? 1;
+  const heck = heckDeep * ksHeck * form;
   let total = Math.max(sek, heck + 0.5 * sek);
   const breakLimit = dSpot > 0.05 ? 0.78 * dSpot : Infinity;
   const broken = total > breakLimit;
@@ -345,6 +359,7 @@ export function waveAtSpot(p, profile, gaugeCm, m) {
     ksSek,
     ksHeck,
     T,
+    form,
   };
 }
 
@@ -382,7 +397,8 @@ export function wakeForecast({ stw, center, cls, posKm }, profiles, gaugeCm, m, 
     const heights = wc.distances_m.map((d) => {
       if (d > room - 5) return { d, total: null };
       const spotOffset = c + side * (cls.beam / 2 + d);
-      const w = waveAtSpot({ vS: stw, shipCenter: c, spotOffset, L: cls.length, B: cls.beam, T: cls.draughtUsed, aw: cls.aw, noPrimary: cls.group === 'Kleinfahrzeug' }, sec, gaugeCm, m);
+      const form = cls.dimsKnown && cls.group !== 'Kleinfahrzeug' ? formFactor(cls.draughtUsed, cls.length) : 1;
+      const w = waveAtSpot({ vS: stw, shipCenter: c, spotOffset, L: cls.length, B: cls.beam, T: cls.draughtUsed, aw: cls.aw, noPrimary: cls.group === 'Kleinfahrzeug', form }, sec, gaugeCm, m);
       vInfo = vInfo ?? w;
       return { d, total: w.total, heck: w.heck, sek: w.sek, depth: w.dSpot };
     });
@@ -558,6 +574,7 @@ export function forecastVessel(vessel, spot, env, ctx, m, now = Date.now()) {
         heights: rideD.map((d) => ({ d, h: showH(d), heck: (() => { const x = wf.mean.find((p) => p.d === d); return x?.heck == null ? null : r2(x.heck * factor); })(), sek: (() => { const x = wf.mean.find((p) => p.d === d); return x?.sek == null ? null : r2(x.sek * factor); })() })),
         raw: wf.mean.map((p) => ({ d: p.d, total: p.total == null ? null : Number(p.total.toFixed(3)) })),
         heckSpeed_kmh: Number(wf.heckSpeed_kmh.toFixed(1)),
+        formFactor: Number((cls.dimsKnown && cls.group !== 'Kleinfahrzeug' ? formFactor(cls.draughtUsed, cls.length) : 1).toFixed(2)),
         bugSpeed_kmh: Number(wf.bugSpeed_kmh.toFixed(1)),
         heckWavelength_m: Math.round(wf.heckWavelength_m),
         bugWavelength_m: Math.round(wf.bugWavelength_m),

@@ -199,8 +199,8 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
     revierFlowBearing = Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360);
   }
   /** Umstände für die gelernte Korrektur */
-  function situation({ stwKnots, draught, gaugeCm, windKmh, windDirDeg }) {
-    return { stwKnots, draught, gaugeCm, windAgainstKmh: windAgainstFlow(windKmh, windDirDeg, revierFlowBearing) };
+  function situation({ stwKnots, draught, gaugeCm, windKmh, windDirDeg, length }) {
+    return { stwKnots, draught, gaugeCm, length, windAgainstKmh: windAgainstFlow(windKmh, windDirDeg, revierFlowBearing) };
   }
   /** Punkte der Rechnung, korrigiert um das, was eure Bewertungen gelehrt haben. */
   function learnedPoints(rawPoints, sit) {
@@ -208,7 +208,7 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
   }
   function forecastSituation(r, t) {
     const w = wind.at(t) ?? {};
-    return { stwKnots: r.speedThroughWaterKnots, draught: r.draught, gaugeCm: gauge.state.gaugeCm, windKmh: w.windKmh, windDirDeg: w.windDirDeg };
+    return { stwKnots: r.speedThroughWaterKnots, draught: r.draught, length: r.length, gaugeCm: gauge.state.gaugeCm, windKmh: w.windKmh, windDirDeg: w.windDirDeg };
   }
 
   const provider = createProvider(config.provider, { store, config, river, spotProjection });
