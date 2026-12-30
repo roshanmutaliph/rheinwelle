@@ -19,12 +19,22 @@ var ZUSTAND_DATEI = 'rheinwelle-zustand.json';
 // kurze Pausen weglassen (ein Abruf dauert ohnehin ~1–2 s), lange Pausen (Open Waters bremst) kürzen
 var setTimeout = function (fn, ms) { if (ms >= 1000) Utilities.sleep(Math.min(ms, 8000)); fn(); return 0; };
 var AbortSignal = { timeout: function () { return undefined; } };
+var KONTAKT_ = null;
+function kontakt_() {
+  if (KONTAKT_ == null) {
+    try { KONTAKT_ = PropertiesService.getScriptProperties().getProperty('kontakt') || ''; } catch (e) { KONTAKT_ = ''; }
+    if (!KONTAKT_) KONTAKT_ = 'https://github.com/roshanmutaliph/rheinwelle';
+  }
+  return KONTAKT_;
+}
 var fetch = function (url, opts) {
   try {
     var r = UrlFetchApp.fetch(url, {
       muteHttpExceptions: true,
       followRedirects: true,
-      headers: { 'User-Agent': 'Rheinwelle-Koeln-Nord/1.0 (Google Apps Script; private Nutzung)' },
+      // Open Waters verlangt ab 1.2.2027: App-Name, Version und Kontakt (URL oder E-Mail).
+      // Den Kontakt tragt ihr selbst als Skripteigenschaft „kontakt“ ein (Projekteinstellungen → Skripteigenschaften).
+      headers: { 'User-Agent': 'rheinwelle-koeln-nord/3 (' + kontakt_() + ')' },
     });
     var code = r.getResponseCode(), text = r.getContentText();
     return Promise.resolve({
