@@ -99,3 +99,21 @@ test('Nur einzelne Meldungen nahe dem Revier → als „grob bekannt“ bewertba
   // liegt still → nichts
   assert.equal(nearFromTrack([{ km: 691, t: t(200), sog: 0 }], revier, 4, now).length, 0);
 });
+
+test('Durchfahrt aus 10-Minuten-Meldungen erkennen (ohne Fahrtspur)', async () => {
+  const config = read('config.json');
+  const core = createCore(structuredClone(config), {
+    riverData: read('data/rhein.json'), profilesData: read('data/querprofile.json'), storage: null, offlineGauge: true,
+    createProvider: () => ({ start() {}, status: {} }),
+  });
+  const t0 = Date.parse('2026-12-30T10:00:00Z');
+  // Bergfahrer mit ~11 km/h: alle 10 min ~1,8 km weiter flussauf
+  const pts = [699.5, 697.7, 695.9, 694.1, 692.3, 690.5].map((km, i) => ({ t: t0 + i * 600000, km, sog: 6 }));
+  const v = { mmsi: '211000555', name: 'SNAPSHOT', length: 86, beam: 9.5, draught: 2.4, type: 79 };
+  const p = core.passages.passageFromTrack(v, null, ['upstream'], { kmPoints: pts, strict: true });
+  assert.ok(p, 'Durchfahrt erkannt');
+  assert.equal(p.direction, 'upstream');
+  assert.ok(Date.parse(p.passedAt) > t0 + 1200000 && Date.parse(p.passedAt) < t0 + 2400000);
+  // nur unterhalb des Reviers gesehen → keine Durchfahrt
+  assert.equal(core.passages.passageFromTrack(v, null, ['upstream'], { kmPoints: pts.slice(0, 2), strict: true }), null);
+});

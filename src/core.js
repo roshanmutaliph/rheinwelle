@@ -434,9 +434,9 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
           let n = 0;
           for (const c of tomorrowCandidates(now)) {
             if (c.ends?.state === 'vorher' || !c.dest || speeds.get(c.v.mmsi)?.hoursPerDay != null || tm.opCache.has(c.v.mmsi)) continue;
-            if (++n > 20) break;
+            if (++n > 12) break; // höchstens 12 Fahrtspuren je Abruf (Open Waters: 12 pro Minute ohne Schlüssel)
             await fetchOperating(c.v.mmsi, now);
-            await new Promise((r) => setTimeout(r, 900)); // Open Waters erlaubt 120 Abrufe pro Minute – Luft für die übrige App lassen
+            await new Promise((r) => setTimeout(r, 5500)); // ≈ 11 Fahrtspuren pro Minute – unter der Grenze von 12
           }
         }
         if (config.sharedRatingsUrl && (force || now - tm.statsAt > 6 * 3600000)) {
@@ -705,7 +705,8 @@ export function createCore(config, { riverData, profilesData, storage, offlineGa
         passages.status = { running: false, checked: 0, total: 0, found: 0, finishedAt: null, error: 'im Demo-Modus nicht verfügbar' };
       } else {
         dbPassages.refresh().then(() => persist(Date.now(), true));
-        passages.loadHistory({ directions: config.directions ?? null }).then(() => persist(Date.now(), true));
+        // Die Liste kommt aus der Datenbank; das Handy prüft selbst nur noch wenige Fahrtspuren, langsam (Open-Waters-Grenze)
+        passages.loadHistory({ directions: config.directions ?? null, maxTracks: 15, pauseMs: 5000 }).then(() => persist(Date.now(), true));
       }
       return { status: 202, json: { status: passages.status } };
     }

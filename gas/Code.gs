@@ -96,11 +96,11 @@ async function sammeln() {
       var std = Number(Utilities.formatDate(jetzt, 'Europe/Berlin', 'H')), min = Number(Utilities.formatDate(jetzt, 'Europe/Berlin', 'm'));
       if (std === 3 && min < 10) { statistikNeuBerechnen_(); statInfo = ', Wochenmuster neu berechnet'; }
     } catch (err) { statInfo = ', Wochenmuster-Fehler: ' + err; }
-    var anfahrtInfo = '';
-    try { anfahrtInfo = await anfahrtSammeln_(); } catch (err) { anfahrtInfo = 'Anfahrt-Fehler: ' + err; }
+    var anfahrtInfo = '', snapshots = [];
+    try { var af = await anfahrtSammeln_(); anfahrtInfo = af.info; snapshots = af.snapshots; } catch (err) { anfahrtInfo = 'Anfahrt-Fehler: ' + err; }
     var sp = speicher_();
     sp.write('bewertungen', { version: 1, entries: bwLesen_() }); // eure Bewertungen fließen in die Punkte ein
-    var ergebnis = await Rheinwelle.collect({ storage: sp });
+    var ergebnis = await Rheinwelle.collect({ storage: sp, snapshots: snapshots });
     sp.write('bewertungen', undefined);
     var sh = blatt_();
     if (ergebnis.rows.length) {
@@ -381,16 +381,23 @@ function afZeit_(v) { return v instanceof Date ? v.toISOString() : String(v); }
 
 /** Neue Meldungen anhängen (doppelte weglassen), Zeilen älter als AF_TAGE ins Monats-Archiv verschieben. */
 async function anfahrtSammeln_() {
-  var rows = await Rheinwelle.approach({});
+  var res = await Rheinwelle.approach({});
+  var rows = res.rows;
   var sh = afBlatt_();
   var n = Rheinwelle.APPROACH_COLUMNS.length;
   var last = sh.getLastRow();
-  var schon = {};
+  var schon = {}, verlauf = {};
+  var merke = function (r) {
+    var t = Date.parse(afZeit_(r[8])), mmsi = String(r[3]).padStart(9, '0');
+    if (!(t > 0)) return;
+    (verlauf[mmsi] = verlauf[mmsi] || []).push({ t: t, km: Number(r[4]), sog: Number(r[5]) / 1.852 });
+  };
   if (last > 1) {
     var von = Math.max(2, last - 800);
-    sh.getRange(von, 1, last - von + 1, n).getValues().forEach(function (r) { schon[r[3] + '|' + afZeit_(r[8])] = 1; });
+    sh.getRange(von, 1, last - von + 1, n).getValues().forEach(function (r) { schon[r[3] + '|' + afZeit_(r[8])] = 1; merke(r); });
   }
   var neu = rows.filter(function (r) { return !schon[r[3] + '|' + r[8]]; });
+  neu.forEach(merke);
   if (neu.length) sh.getRange(last + 1, 1, neu.length, n).setValues(neu);
   // alte Zeilen oben entfernen
   var grenze = new Date(Date.now() - AF_TAGE * 86400000).toISOString();
@@ -407,7 +414,8 @@ async function anfahrtSammeln_() {
     }
   }
   CacheService.getScriptCache().remove('anfahrt');
-  return 'Anfahrt: ' + neu.length + ' neue Meldungen von ' + rows.length + ' Bergfahrern';
+  var snapshots = Rheinwelle.snapshotCandidates(verlauf, res.vessels);
+  return { info: 'Anfahrt: ' + neu.length + ' neue Meldungen von ' + rows.length + ' Bergfahrern, ' + snapshots.length + ' Durchfahrten aus Meldungen', snapshots: snapshots };
 }
 
 /**

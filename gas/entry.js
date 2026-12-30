@@ -57,7 +57,7 @@ export const COLUMNS = [...CSV_COLS.filter((c) => !TAIL.includes(c)), 'Zeitpunkt
  * Ein Durchgang. storage: { read(key), write(key, obj) }.
  * Gibt die neuen Durchfahrten zurück (noch nicht in der Tabelle).
  */
-export async function collect({ storage, maxTracks = 150, budgetMs = 3.5 * 60000, now = Date.now() }) {
+export async function collect({ storage, maxTracks = 35, budgetMs = 3.5 * 60000, now = Date.now(), snapshots = [], pauseMs = 6000 }) {
   const cfg = JSON.parse(JSON.stringify(config));
   const core = createCore(cfg, {
     riverData, profilesData, storage, offlineGauge: false,
@@ -84,7 +84,15 @@ export async function collect({ storage, maxTracks = 150, budgetMs = 3.5 * 60000
   };
 
   const before = new Set(core.passages.items.map((p) => p.mmsi + '|' + p.passedAt));
-  await core.passages.loadHistory({ maxTracks, budgetMs, directions: cfg.directions ?? ['upstream'] });
+  // 1. Durchfahrten aus den eigenen 10-Minuten-Meldungen (Blatt „Anfahrt“) – ganz ohne Fahrtspur-Abfragen
+  let fromSnapshots = 0;
+  for (const s of snapshots) {
+    const p = core.passages.passageFromTrack(s.v, null, cfg.directions ?? ['upstream'], { kmPoints: s.pts, strict: true });
+    if (p) { core.passages.upsert(p); core.passages.checked[s.v.mmsi] = Date.now(); fromSnapshots++; }
+  }
+  // 2. Übrige Schiffe per Fahrtspur prüfen – gedrosselt (Open Waters erlaubt ohne Schlüssel 12 Spuren pro Minute)
+  await core.passages.loadHistory({ maxTracks, budgetMs, pauseMs, directions: cfg.directions ?? ['upstream'] });
+  core.passages.status.fromSnapshots = fromSnapshots;
   core.gauge.state = current;
 
   // Pegel zur Durchfahrt nachtragen
@@ -119,7 +127,7 @@ export async function approach({ now = Date.now() } = {}) {
   const res = await fetch(`https://ais.openwaters.io/v1/vessels?bbox=${APPROACH_BBOX.join(',')}&max_age=1800`);
   if (!res.ok) throw new Error(`Open Waters antwortet mit ${res.status}`);
   const j = await res.json();
-  const rows = [];
+  const rows = [], vessels = {};
   for (const f of j.features ?? []) {
     const msgs = mapOpenWatersFeature(f);
     const st = msgs.find((m) => m.kind === 'static') ?? {};
@@ -128,7 +136,7 @@ export async function approach({ now = Date.now() } = {}) {
     if ((pos.sogKnots ?? 0) < 1 || [1, 5, 6].includes(pos.navStatus)) continue;
     const pr = river.project(pos.lat, pos.lon);
     if (Math.abs(pr.offset) > 250) continue; // Hafenbecken
-    if (pr.km < revierKm - 0.5) continue; // schon oberhalb des Reviers
+    if (pr.km < revierKm - 4) continue; // weit oberhalb des Reviers (bis ~Mülheim/Deutz mitschreiben, damit Durchfahrten erkennbar sind)
     if (angleDiff(pos.cog ?? 0, pr.flowBearing) < 110) continue; // nur Bergfahrer (gegen die Strömung)
     const t = new Date(pos.t);
     const local = new Date(t.toLocaleString('en-US', { timeZone: 'Europe/Berlin' }));
@@ -137,6 +145,28 @@ export async function approach({ now = Date.now() } = {}) {
       `${String(local.getHours()).padStart(2, '0')}:${String(local.getMinutes()).padStart(2, '0')}`,
       st.name ?? '', pos.mmsi, r1(pr.km, 2), r1(pos.sogKnots * 1.852, 1), r1(st.draught, 1), st.destination ?? '', t.toISOString(),
     ]);
+    const pp = f.properties ?? {};
+    vessels[pos.mmsi] = { mmsi: pos.mmsi, name: st.name ?? pp.name ?? '', length: pp.length ?? null, beam: pp.beam ?? null, draught: st.draught ?? pp.draught ?? null, type: pp.type ?? null, destination: st.destination ?? pp.destination ?? null, cog: pos.cog ?? null };
   }
-  return rows;
+  return { rows, vessels };
+}
+
+/**
+ * Kandidaten für Durchfahrten aus den gesammelten Meldungen: Schiff war in den letzten 2 Stunden
+ * unterhalb des Reviers (km > bisKm) und ist jetzt oberhalb (km < vonKm).
+ * @param history { mmsi: [{ t, km, sog (kn) }] }
+ */
+export function snapshotCandidates(history, vessels, now = Date.now()) {
+  const rv = profilesData.revier ?? { vonKm: 693, bisKm: 695.8 };
+  const out = [];
+  for (const [mmsi, list] of Object.entries(history)) {
+    const pts = list.filter((p) => now - p.t < 3 * 3600000).sort((a, b) => a.t - b.t);
+    if (pts.length < 2) continue;
+    const last = pts[pts.length - 1];
+    if (!(last.km < rv.vonKm) || now - last.t > 3600000) continue;
+    if (!pts.some((p) => p.km > rv.bisKm && last.t - p.t < 2 * 3600000)) continue;
+    const v = vessels[mmsi] ?? { mmsi, name: list.name ?? '' };
+    out.push({ v, pts });
+  }
+  return out;
 }

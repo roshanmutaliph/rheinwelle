@@ -125,7 +125,7 @@ export class Passages {
    * Vorbeifahrten der letzten 48 h bei Open Waters nachschlagen.
    * Höchstens maxTracks Spuren pro Durchgang (Open Waters erlaubt 120 Abrufe pro Minute).
    */
-  loadHistory({ maxTracks = 140, directions = ['upstream'], budgetMs = Infinity } = {}) {
+  loadHistory({ maxTracks = 140, directions = ['upstream'], budgetMs = Infinity, pauseMs = 450 } = {}) {
     if (this.loading) return this.loading;
     this.status = { running: true, checked: 0, total: 0, found: 0, finishedAt: null, error: null };
     this.loading = (async () => {
@@ -162,7 +162,7 @@ export class Passages {
             } else this.checked[v.mmsi] = Date.now();
           } catch { /* einzelne Spur übergehen */ }
           this.status.checked++;
-          await sleep(450);
+          await sleep(pauseMs);
         }
         this.save();
       } catch (e) {
@@ -177,10 +177,20 @@ export class Passages {
   }
 
   /** Durchfahrt durchs Revier in einer Spur finden. */
-  passageFromTrack(v, tr, directions) {
+  /**
+   * Durchfahrt aus einer Fahrtspur (Open Waters) – oder mit opts.kmPoints direkt aus Rhein-km-Punkten
+   * (z. B. aus den 10-Minuten-Meldungen im Blatt „Anfahrt“). opts.strict: nur echte Durchfahrten,
+   * keine groben Schätzungen.
+   */
+  passageFromTrack(v, tr, directions, opts = {}) {
+    if (opts.kmPoints) {
+      const kp = opts.kmPoints.filter((p) => Number.isFinite(p.t) && Number.isFinite(p.km)).sort((a, b) => a.t - b.t);
+      tr = { properties: { times: kp.map((p) => new Date(p.t).toISOString()), sog: kp.map((p) => p.sog ?? null), name: v.name } };
+      opts = { ...opts, pts: kp };
+    }
     const coords = tr?.geometry?.type === 'LineString' ? tr.geometry.coordinates : tr?.geometry?.type === 'Point' ? [tr.geometry.coordinates] : [];
     const times = tr?.properties?.times ?? [];
-    const pts = [];
+    const pts = opts.pts ? [...opts.pts] : [];
     for (let i = 0; i < coords.length; i++) {
       const [lon, lat] = coords[i];
       if (lat < 50.9 || lat > 51.05 || lon < 6.9 || lon > 7.05) continue; // grob ums Revier
@@ -192,9 +202,9 @@ export class Passages {
     // Kein Spurpunkt im Revier (AIS-Lücke)? Dann Durchfahrt aus dem Punkt davor und danach errechnen.
     if (!inside.length) inside = crossingFromGap(pts, this.revier);
     // Schiff taucht erst kurz hinter dem Revier im AIS auf (z. B. aus dem Niehler Hafen, Meldelücke)?
-    if (!inside.length) inside = edgeFromTrack(pts, this.revier);
+    if (!inside.length && !opts.strict) inside = edgeFromTrack(pts, this.revier);
     // Nur einzelne Meldungen in der Nähe (bis 4 km)? Trotzdem aufnehmen – als „nur grob bekannt“, damit ihr es bewerten könnt.
-    if (!inside.length) inside = nearFromTrack(pts, this.revier);
+    if (!inside.length && !opts.strict) inside = nearFromTrack(pts, this.revier);
     if (!inside.length) return null;
     inside.sort((x, y) => x.t - y.t);
     const first = inside[0], last = inside[inside.length - 1];
