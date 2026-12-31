@@ -27,14 +27,25 @@ function kontakt_() {
   }
   return KONTAKT_;
 }
+var TOKEN_ = null;
+/** Persönlicher Open-Waters-Schlüssel (Skripteigenschaft „openwaters_token“) – hebt die Abfragegrenzen. */
+function owToken_() {
+  if (TOKEN_ == null) {
+    try { TOKEN_ = (PropertiesService.getScriptProperties().getProperty('openwaters_token') || '').trim(); } catch (e) { TOKEN_ = ''; }
+  }
+  return TOKEN_;
+}
 var fetch = function (url, opts) {
   try {
+    var kopf = { 'User-Agent': 'rheinwelle-koeln-nord/3 (' + kontakt_() + ')' };
+    // Schlüssel nur an Open Waters schicken, an niemanden sonst
+    if (owToken_() && /^https:\/\/ais\.openwaters\.io\//.test(url)) kopf['Authorization'] = 'Bearer ' + owToken_();
     var r = UrlFetchApp.fetch(url, {
       muteHttpExceptions: true,
       followRedirects: true,
       // Open Waters verlangt ab 1.2.2027: App-Name, Version und Kontakt (URL oder E-Mail).
       // Den Kontakt tragt ihr selbst als Skripteigenschaft „kontakt“ ein (Projekteinstellungen → Skripteigenschaften).
-      headers: { 'User-Agent': 'rheinwelle-koeln-nord/3 (' + kontakt_() + ')' },
+      headers: kopf,
     });
     var code = r.getResponseCode(), text = r.getContentText();
     return Promise.resolve({
@@ -100,7 +111,9 @@ async function sammeln() {
     try { var af = await anfahrtSammeln_(); anfahrtInfo = af.info; snapshots = af.snapshots; } catch (err) { anfahrtInfo = 'Anfahrt-Fehler: ' + err; }
     var sp = speicher_();
     sp.write('bewertungen', { version: 1, entries: bwLesen_() }); // eure Bewertungen fließen in die Punkte ein
-    var ergebnis = await Rheinwelle.collect({ storage: sp, snapshots: snapshots });
+    // Mit Schlüssel dürfen Fahrtspuren schneller abgefragt werden (zählen dann zu den 120 pro Minute)
+    var tempo = owToken_() ? { maxTracks: 100, pauseMs: 1500 } : {};
+    var ergebnis = await Rheinwelle.collect(Object.assign({ storage: sp, snapshots: snapshots }, tempo));
     sp.write('bewertungen', undefined);
     var sh = blatt_();
     if (ergebnis.rows.length) {
